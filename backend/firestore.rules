@@ -23,8 +23,15 @@ service cloud.firestore {
   }
   function oldDoc(g,k){return get(/databases/$(database)/documents/$(g)/$(k)).data;}
   function afterDoc(g,k){return getAfter(/databases/$(database)/documents/$(g)/$(k)).data;}
+  function facilityBefore(f,g,id){return get(/databases/$(database)/documents/facilities/$(f)/$(g)/$(id)).data;}
+  function facilityAfter(f,g,id){return getAfter(/databases/$(database)/documents/facilities/$(f)/$(g)/$(id)).data;}
   function inGroup(g){return signed() && g is string && exists(/databases/$(database)/documents/accountGroups/$(g)/accountMembers/$(uid()));}
   function sharedTicket(t){return signed() && (t.userId==uid() || inGroup(t.get('groupId',null)));}
+  match /users/{u}/orderRequests/{id}{
+    allow get: if signed() && u==uid();
+    allow create: if signed() && u==uid() && request.resource.data.keys().hasOnly(['orderId','createdAt'])
+      && request.resource.data.createdAt==request.time && afterDoc('mobileOrders',request.resource.data.orderId).userId==u;
+  }
   match /groupInvites/{code}{
     allow get: if signed();
     allow create: if signed() && request.resource.data.keys().hasOnly(['groupId','groupName'])
@@ -81,8 +88,8 @@ service cloud.firestore {
     allow create: if admin() && valid();
     allow update: if manager(id) && valid() && only(['name','place','description','open','close','kind','timed','lottery','firstCome','mobileOrder','timedConfig','issueStart','issueEnd','scheduleRevision']);
   }
-  match /menus/{id}{
-    function valid(){let m=request.resource.data;return manager(m.facilityId) && oldDoc('facilities',m.facilityId).mobileOrder
+  match /facilities/{fid}/menus/{id}{
+    function valid(){let m=request.resource.data;return fid==m.facilityId && manager(fid) && oldDoc('facilities',m.facilityId).mobileOrder
       && m.price is int && m.price>=0 && m.price<=1000000 && m.name is string && m.name.size()>0 && m.saleStart<m.saleEnd
       && m.orderTypes is list && m.orderTypes.size()>0 && m.orderTypes.hasOnly(['single','set'])
       && (m.category!='ドリンク' || !('set' in m.orderTypes));}
@@ -92,29 +99,43 @@ service cloud.firestore {
     allow delete: if manager(resource.data.facilityId);
   }
   // 管理者による枠設定では、既存の予約・発券カウンターを書き換えられない。
-  match /{g}/{id}{
+  match /facilities/{fid}/{g}/{id}{
     function slot(){return g in ['firstComeSlots','lotterySlots','mobileOrderTimeSlots'];}
     function count(d){return g=='mobileOrderTimeSlots'?d.reserved:d.issued;}
-    function valid(){let d=request.resource.data;return manager(d.facilityId) && d.capacity is int && d.capacity>=count(d)
+    function valid(){let d=request.resource.data;return fid==d.facilityId && manager(fid) && d.capacity is int && d.capacity>=count(d)
       && d.start<d.end && (g!='lotterySlots' || (d.end<=d.session && d.probability is int && d.probability>=0 && d.probability<=100));}
     function returned(){
       let n=request.resource.data;
       let tickets=g=='lotterySlots'?'lotteryTickets':'firstComeTickets';
       let t=oldDoc(tickets,n.lastCanceledTicket);
-      return sharedTicket(t) && t.slotId==id && changed(tickets,n.lastCanceledTicket,'issued','canceled')
+      return sharedTicket(t) && t.facilityId==fid && t.slotId==id && changed(tickets,n.lastCanceledTicket,'issued','canceled')
         && only(['issued','lastCanceledTicket']) && n.issued==resource.data.issued-1 && n.issued>=0;
     }
     function ownTicket(t){return signed() && t.userId==uid();}
+    function booked(){
+      let n=request.resource.data; let idOrder=n.lastReservedOrder; let o=afterDoc('mobileOrders',idOrder);
+      return signed() && !exists(/databases/$(database)/documents/mobileOrders/$(idOrder))
+        && o.userId==uid() && o.facilityId==fid && o.slotId==id && only(['reserved','lastReservedOrder'])
+        && n.reserved==resource.data.reserved+o.people && n.reserved<=n.capacity;
+    }
     function refunded(){
       let n=request.resource.data;let o=oldDoc('mobileOrders',n.lastCanceledOrder);
-      return ownTicket(o) && o.slotId==id && changed('mobileOrders',n.lastCanceledOrder,'reserved','canceled')
+      return ownTicket(o) && o.facilityId==fid && o.slotId==id && changed('mobileOrders',n.lastCanceledOrder,'reserved','canceled')
         && only(['reserved','lastCanceledOrder']) && n.reserved==resource.data.reserved-o.people && n.reserved>=0;
     }
     allow read: if slot() && signed();
     allow create: if slot() && valid() && count(request.resource.data)==0;
     allow update: if slot() && valid() && resource.data.facilityId==request.resource.data.facilityId
       && resource.data.date==request.resource.data.date && count(request.resource.data)==count(resource.data);
-    allow update: if (g in ['firstComeSlots','lotterySlots'] && returned()) || (g=='mobileOrderTimeSlots' && refunded());
+    allow update: if (g in ['firstComeSlots','lotterySlots'] && returned()) || (g=='mobileOrderTimeSlots' && (refunded() || booked()));
+  }
+  // 施設の控えは、正本が同一コミットで遷移し、全フィールドが一致する場合だけ更新する。
+  match /facilities/{fid}/{tickets}/{id}{
+    function isTicket(){return tickets in ['firstComeTickets','lotteryTickets'];}
+    allow read: if isTicket() && staff(fid);
+    allow update: if isTicket() && resource.data.facilityId==fid
+      && oldDoc(tickets,id).status!=afterDoc(tickets,id).status
+      && afterDoc(tickets,id)==request.resource.data;
   }
   match /visitorGroups/{id}{
     allow get: if cast() && (resource==null || own());
@@ -129,40 +150,68 @@ service cloud.firestore {
       return staff(t.facilityId) && n.status=='used' && n.usedBy==uid() && n.usedAt==request.time && only(['status','usedAt','usedBy'])
         && (g=='lotteryTickets' || (at(t.date,t.start)<=request.time && request.time<at(t.date,t.end)));}
     function cancel(){let t=resource.data;let n=request.resource.data;
-      let slots=g=='lotteryTickets'?'lotterySlots':'firstComeSlots';let s=afterDoc(slots,t.slotId);
+      let slots=g=='lotteryTickets'?'lotterySlots':'firstComeSlots';let s=facilityAfter(t.facilityId,slots,t.slotId);
       return sharedTicket(t) && n.status=='canceled' && n.canceledAt==request.time && only(['status','canceledAt'])
-        && (g=='lotteryTickets' || request.time<at(t.date,t.end)) && s.lastCanceledTicket==id && s.issued==oldDoc(slots,t.slotId).issued-1;}
+        && (g=='lotteryTickets' || request.time<at(t.date,t.end)) && s.lastCanceledTicket==id && s.issued==facilityBefore(t.facilityId,slots,t.slotId).issued-1;}
     allow get: if ticket() && ((resource==null && (cast() || admin())) || sharedTicket(resource.data) || staff(resource.data.facilityId));
     allow list: if ticket() && (sharedTicket(resource.data) || staff(resource.data.facilityId));
-    allow update: if ticket() && resource.data.status=='issued' && today(resource.data.date) && (use() || cancel());
+    allow update: if ticket() && resource.data.status=='issued' && today(resource.data.date) && (use() || cancel())
+      && facilityAfter(resource.data.facilityId,g,id)==request.resource.data;
   }
   // 注文の状態、店舗通番、待ち行列の更新は同一コミットで相互検証する。
   match /mobileOrders/{id}{
-    function arrive(){let o=resource.data;let n=request.resource.data;let c=afterDoc('queueCounters',o.facilityId);let q=afterDoc('queuePositions',id);
+    function singleItem(o,old){
+      let row=o.items[0]; let m=facilityBefore(o.facilityId,'menus',row.menuId);
+      let same=old.get('menuId',null)==row.menuId && old.get('drinkId',null)==null;
+      let price=same?old.unitPrice:m.price; let name=same?old.productName:m.name;
+      return o.items is list && o.items.size()==1 && row.menuId is string && m.facilityId==o.facilityId
+        && m.get('active',true) && 'single' in m.get('orderTypes',['single'])
+        && m.get('saleStart','00:00')<=o.start && o.start<m.get('saleEnd','24:00')
+        && row.quantity is int && row.quantity>=1 && row.quantity<=99 && price is int && price>=0
+        && row=={'menuId':row.menuId,'drinkId':null,'drinkName':null,'orderType':'single','productName':name,
+          'name':same?old.name:name,'unitPrice':price,'quantity':row.quantity,'subtotal':row.quantity*price}
+        && o.total==row.subtotal;
+    }
+    function reserve(){
+      let o=request.resource.data; let s=facilityBefore(o.facilityId,'mobileOrderTimeSlots',o.slotId);
+      let n=facilityAfter(o.facilityId,'mobileOrderTimeSlots',o.slotId);
+      return signed() && o.userId==uid() && o.userName==user().displayName && o.orderId==id
+        && o.keys().hasOnly(['orderId','facilityId','userId','userName','slotId','date','start','end','people','items','total','status','createdAt','arrivedAt','queueSequence','readyAt','completedAt','canceledAt'])
+        && o.status=='reserved' && o.arrivedAt==null && o.queueSequence==null && o.readyAt==null && o.completedAt==null && o.canceledAt==null
+        && o.createdAt is int && o.createdAt>=request.time.toMillis()-300000 && o.createdAt<=request.time.toMillis()+300000
+        && o.people is int && o.people>=1 && o.people<=99 && oldDoc('facilities',o.facilityId).mobileOrder
+        && s.enabled && s.get('withinHours',true) && o.date==s.date && o.start==s.start && o.end==s.end
+        && today(o.date) && request.time<at(o.date,o.end) && n.lastReservedOrder==id && n.reserved==s.reserved+o.people
+        && n.reserved<=s.capacity && singleItem(o,{});
+    }
+    allow create: if reserve();
+    allow update: if own() && resource.data.status=='reserved' && only(['items','total'])
+      && resource.data.items.size()==1 && singleItem(request.resource.data,resource.data.items[0]);
+    function arrive(){let o=resource.data;let n=request.resource.data;let c=facilityAfter(o.facilityId,'queueCounters',o.facilityId);let q=facilityAfter(o.facilityId,'queuePositions',id);
       return own() && o.status=='reserved' && n.status=='arrived' && today(o.date) && request.time>=at(o.date,o.start)-duration.value(5,'m')
         && only(['status','arrivedAt','queueSequence']) && n.arrivedAt==request.time
         && c.orderId==id && c.sequence==n.queueSequence && q.sequence==c.sequence && q.facilityId==o.facilityId;}
-    function cancel(){let o=resource.data;let s=afterDoc('mobileOrderTimeSlots',o.slotId);
+    function cancel(){let o=resource.data;let s=facilityAfter(o.facilityId,'mobileOrderTimeSlots',o.slotId);
       return own() && o.status=='reserved' && only(['status','canceledAt']) && request.resource.data.status=='canceled'
-        && request.resource.data.canceledAt==request.time && s.lastCanceledOrder==id && s.reserved==oldDoc('mobileOrderTimeSlots',o.slotId).reserved-o.people;}
+        && request.resource.data.canceledAt==request.time && s.lastCanceledOrder==id && s.reserved==facilityBefore(o.facilityId,'mobileOrderTimeSlots',o.slotId).reserved-o.people;}
     allow read: if own() || staff(resource.data.facilityId);
     allow update: if arrive() || cancel()
       || (manager(resource.data.facilityId) && resource.data.status=='arrived' && request.resource.data.status=='ready'
-        && only(['status','readyAt']) && request.resource.data.readyAt==request.time && !existsAfter(/databases/$(database)/documents/queuePositions/$(id)))
+        && only(['status','readyAt']) && request.resource.data.readyAt==request.time && !existsAfter(/databases/$(database)/documents/facilities/$(resource.data.facilityId)/queuePositions/$(id)))
       || (staff(resource.data.facilityId) && resource.data.status=='ready' && request.resource.data.status=='completed'
         && only(['status','completedAt']) && request.resource.data.completedAt==request.time);
   }
-  match /queueCounters/{f}{
+  match /facilities/{fid}/queueCounters/{f}{
     function arrived(){let n=request.resource.data;let o=afterDoc('mobileOrders',n.orderId);
-      return signed() && n.keys().hasOnly(['sequence','orderId']) && o.userId==uid() && o.facilityId==f && o.queueSequence==n.sequence
+      return signed() && fid==f && n.keys().hasOnly(['sequence','orderId']) && o.userId==uid() && o.facilityId==f && o.queueSequence==n.sequence
         && changed('mobileOrders',n.orderId,'reserved','arrived');}
     allow get: if signed();
     allow create: if arrived() && request.resource.data.sequence==1;
     allow update: if arrived() && request.resource.data.sequence==resource.data.sequence+1;
   }
-  match /queuePositions/{id}{
+  match /facilities/{fid}/queuePositions/{id}{
     allow read: if signed();
-    allow create: if signed() && changed('mobileOrders',id,'reserved','arrived')
+    allow create: if signed() && request.resource.data.facilityId==fid && changed('mobileOrders',id,'reserved','arrived')
       && request.resource.data.keys().hasOnly(['facilityId','sequence']) && afterDoc('mobileOrders',id).userId==uid()
       && afterDoc('mobileOrders',id).facilityId==request.resource.data.facilityId && afterDoc('mobileOrders',id).queueSequence==request.resource.data.sequence;
     allow delete: if manager(resource.data.facilityId) && changed('mobileOrders',id,'arrived','ready');

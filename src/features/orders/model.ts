@@ -1,4 +1,4 @@
-import {categoryOf,optionKey,setSurcharge,typesFor} from "../../../backend/functions/menu-options.mjs";
+import {categoryOf,optionKey,setSurcharge,typesFor} from "../../../backend/functions/menu-options.ts";
 import type {Menu} from "../../types/orders";
 export type {Menu,Line} from "../../types/orders";
 export const money = (n: number) => n.toLocaleString("ja-JP") + "円";

@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { categoryOf, typesFor } from "../../../backend/functions/menu-options.mjs";
+import { categoryOf, typesFor } from "../../../backend/functions/menu-options.ts";
 import { money, type Menu } from "../../features/orders/model";
 import { photo } from "./ProductMenu";
 

@@ -1,5 +1,5 @@
 import {useState} from "react";
-import {timedDefaults} from "../../../backend/functions/facility-types.mjs";
+import {timedDefaults} from "../../../backend/functions/facility-types.ts";
 import {minutes,time} from "../../features/tickets/logic";
 export type TimedConfig=typeof timedDefaults;
 export function TimedSettings({config=timedDefaults,save,date}:{config?:TimedConfig;save:(c:TimedConfig,date:string)=>unknown;date?:string}){

@@ -1,6 +1,6 @@
 import {AccountGroups} from "./AccountGroups";
 import type {Membership} from "../features/groups/accounts";
-import {arrivalRestriction} from "../../backend/functions/arrival-window.mjs";
+import {arrivalRestriction} from "../../backend/functions/arrival-window.ts";
 import {Button} from "../components/Button";
 import {HeaderMenu} from "../components/HeaderMenu";
 import {CartContents,CookingIndicator} from "../components/orders/CartContents";
@@ -10,16 +10,16 @@ import {FacilityPicker} from "../components/FacilityPicker";
 import {GuestPlans,type Plan} from "./GuestPlans";
 import {RefreshData} from "../context/RefreshData";
 import {PullToRefresh} from "../components/PullToRefresh";
-import {kindLabels,kindOf,timedDefaults} from "../../backend/functions/facility-types.mjs";
+import {kindLabels,kindOf,timedDefaults} from "../../backend/functions/facility-types.ts";
 import {TimedSettings} from "./admin/TimedSettings";
 import {SalesCalendar} from "../components/admin/SalesCalendar";
 import {CapacityInput} from "../components/CapacityInput";
-import {saleStatus} from "../../backend/functions/sale-schedule.mjs";
+import {saleStatus} from "../../backend/functions/sale-schedule.ts";
 import {MenuManager} from "./orders/MenuManager";
-import {onSale} from "../../backend/functions/menu-options.mjs";
+import {onSale} from "../../backend/functions/menu-options.ts";
 import {ProductMenu} from "./orders/ProductMenu";
 import {menuOptions,type Menu} from "../features/orders/model";
-import {optionKey} from "../../backend/functions/menu-options.mjs";
+import {optionKey} from "../../backend/functions/menu-options.ts";
 import { TicketRail } from "../components/tickets/TicketRail";
 import { useLocation, useNavigate } from "react-router-dom";
 import { MobileNavigation } from "../components/MobileNavigation";
@@ -428,7 +428,7 @@ function Guest({
   const participants=groupId?memberList.filter(m=>m.groupId===groupId).map(m=>({id:m.userId,label:m.displayName})): [{id:userId,label:userName}];
   const facilities = rows.facilities ?? [],
     store = facilities.find((f) => f.id === fid),
-    slot = chosenSlot?.id===sid ? chosenSlot : rows.mobileOrderTimeSlots?.find((s) => s.id === sid);
+    slot = chosenSlot?.id===sid ? chosenSlot : rows.mobileOrderTimeSlots?.find((s) => s.id === sid && s.facilityId===fid);
   const menu = (rows.menus ?? []).filter(
     (m) => m.facilityId === fid && onSale(m,slot?.start ?? ""),
   );
@@ -550,7 +550,7 @@ function Guest({
       setOfferedSlots(currentSlotOptions());setSid("");
       setSelectionError("選択した利用枠の受付が終了したか、満枠になりました。選び直してください。");return;
     }
-    if(step===3)setChosenSlot(rows.mobileOrderTimeSlots?.find(s=>s.id===sid));
+    if(step===3)setChosenSlot(rows.mobileOrderTimeSlots?.find(s=>s.id===sid && s.facilityId===fid));
     setSelectionError("");setStep(step+1);
   }
   const startEdit = (o: Row) => {
@@ -565,7 +565,7 @@ function Guest({
   };
   const facilityName=(id:string)=>facilities.find(f=>f.id===id)?.name??"施設";
   const plans:Plan[]=(rows.lotteryTickets??[]).filter(t=>t.status!=="canceled").map(t=>{
-    const slot=(rows.lotterySlots??[]).find(s=>s.id===t.slotId),expired=t.date<today;
+    const slot=(rows.lotterySlots??[]).find(s=>s.id===t.slotId && s.facilityId===t.facilityId),expired=t.date<today;
     return {facilityId:t.facilityId,id:t.id,owner:t.ownerName??(t.userId===userId?userName:t.userId),groupId:t.groupId,code:t.id,kind:"抽選チケット",facility:facilityName(t.facilityId),date:t.date,time:slot?.session??"",detail:slot?.title,state:t.status==="used"?"使用済み":expired?"期限切れ":"当選",ended:t.status!=="issued"||expired};
   });
   for(const t of rows.firstComeTickets??[]){
@@ -717,7 +717,7 @@ function Guest({
             <Button
               onClick={() =>
                 run(editing ? "editOrder" : "reserveOrder", {
-                  id: editing,
+                  id: editing, facilityId: fid,
                   slotId: sid,
                   items: items.map(({ menuId, drinkId, quantity }) => ({
                     drinkId,

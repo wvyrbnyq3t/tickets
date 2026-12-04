@@ -1,5 +1,6 @@
+import {saveSingleOrder} from "./mobile-order/singleOrder";
 import {accountGroups} from "../groups/accounts";
-import { executeFirestore } from "./direct.mjs";
+import { executeFirestore } from "./direct.ts";
 import { initializeApp, type FirebaseOptions } from "firebase/app";
 import {
   getAuth,
@@ -84,6 +85,12 @@ export function createFirebaseAdapter(config: FirebaseOptions) {
     const token = requestId ?? pending.get(key) ?? crypto.randomUUID();
     pending.set(key, token);
     try {
+      if((action==="reserveOrder" || action==="editOrder") && Array.isArray(payload.items)
+        && payload.items.length===1 && payload.items[0]?.drinkId==null){
+        if(!auth.currentUser)throw Error("ログインしてください。");
+        const result=await saveSingleOrder(db,auth.currentUser.uid,action,payload,token);
+        if(result){pending.delete(key);return result as Record<string,unknown>;}
+      }
       // 発券・抽選・注文金額の確定だけを信頼されたサーバーに委任する。
       if (
         ![
@@ -112,6 +119,7 @@ export function createFirebaseAdapter(config: FirebaseOptions) {
       const code = (error as { code?: string }).code;
       if (
         ![
+          "unavailable","deadline-exceeded","unknown",
           "functions/deadline-exceeded",
           "functions/unavailable",
           "functions/internal",
@@ -122,16 +130,18 @@ export function createFirebaseAdapter(config: FirebaseOptions) {
       throw error;
     }
   }
+  const nested = new Set(["firstComeSlots","lotterySlots","mobileOrderTimeSlots","menus","queueCounters","queuePositions"]);
+  const source = (group: RecordSet, filters: readonly FieldFilter[], facilityId?: string) =>
+    query(facilityId ? collection(db,"facilities",facilityId,group) : collection(db,group),
+      ...filters.map(f=>where(f.field,"==",f.value)));
   return {
     groups:accountGroups(db),
     async refresh(group: RecordSet, filters: readonly FieldFilter[]) {
-      const snap = await getDocsFromServer(
-        query(
-          collection(db, group),
-          ...filters.map((f) => where(f.field, "==", f.value)),
-        ),
-      );
-      return snap.docs.map((s) => ({ ...s.data(), id: s.id }));
+      const facility = filters.find(f=>f.field==="facilityId");
+      const ids = !nested.has(group) ? [undefined] : facility ? [facility.value] :
+        (await getDocsFromServer(collection(db,"facilities"))).docs.map(d=>d.id);
+      const snaps = await Promise.all(ids.map(id=>getDocsFromServer(source(group,filters,id))));
+      return snaps.flatMap(s=>s.docs.map(d=>({...d.data(),id:d.id})));
     },
     subscribeAssignment(
       facilityId: string,
@@ -206,14 +216,26 @@ export function createFirebaseAdapter(config: FirebaseOptions) {
       next: (rows: DocumentData[]) => void,
       error: (e: Error) => void,
     ) {
-      return onSnapshot(
-        query(
-          collection(db, group),
-          ...filters.map((f) => where(f.field, "==", f.value)),
-        ),
-        (snap) => next(snap.docs.map((s) => ({ ...s.data(), id: s.id }))),
-        error,
-      );
+      const listen = (fid: string | undefined, cb: typeof next) =>
+        onSnapshot(source(group,filters,fid),snap=>cb(snap.docs.map(d=>({...d.data(),id:d.id}))),error);
+      const assigned = filters.find(f=>f.field==="facilityId");
+      if(assigned && ["firstComeTickets","lotteryTickets"].includes(group))return listen(assigned.value,next);
+      if(!nested.has(group)) return listen(undefined,next);
+      const facility = filters.find(f=>f.field==="facilityId");
+      if(facility) return listen(facility.value,next);
+      // 全施設の一覧だけは、登録・削除に合わせて施設別の購読を追加・解除する。
+      const stops = new Map<string,()=>void>();
+      const lists = new Map<string,DocumentData[]>();
+      const emit = ()=>next(Array.from(lists.values()).flat());
+      const stop = onSnapshot(collection(db,"facilities"),snap=>{
+        for(const change of snap.docChanges()){
+          const id=change.doc.id;
+          if(change.type==="removed"){stops.get(id)?.();stops.delete(id);lists.delete(id);}
+          if(change.type==="added")stops.set(id,listen(id,rows=>{lists.set(id,rows);emit();}));
+        }
+        emit();
+      },error);
+      return ()=>{stop();stops.forEach(cancel=>cancel());};
     },
   };
 }

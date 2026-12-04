@@ -2,7 +2,7 @@ import {CartContents} from "../../components/orders/CartContents";
 import {useSearchParams} from "react-router-dom";
 import {useEffect,useId,useRef,useState} from "react";
 import {QuantityStepper} from "../../components/QuantityStepper";
-import {categoryOf,optionKey,setSurcharge,typesFor} from "../../../backend/functions/menu-options.mjs";
+import {categoryOf,optionKey,setSurcharge,typesFor} from "../../../backend/functions/menu-options.ts";
 import {menuOptions,money,type Line,type Menu} from "../../features/orders/model";
 export function photo(item: Menu) {
   return item.imageUrl || import.meta.env.BASE_URL + "menu/plate.webp";
