@@ -72,5 +72,5 @@ export function CartContents({
   );
 }
 export function CookingIndicator() {
-  return <img src="src/assets/mobileOrder/Cooking.svg" alt="" />;
+  return <img src="@/assets/mobileOrder/Cooking.svg" alt="" />;
 }

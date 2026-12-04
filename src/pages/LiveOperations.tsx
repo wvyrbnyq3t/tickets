@@ -1182,7 +1182,7 @@ function Guest({
               {o.status === "ready" && (
                 <>
                   <img
-                    src="src/assets/mobileOrder/fastfood-box-animation.svg"
+                    src="@/assets/mobileOrder/fastfood-box-animation.svg"
                     alt=""
                   />
                   <p role="status">
