@@ -2,7 +2,7 @@ import {PullToRefresh} from "../../components/PullToRefresh";
 import { HourlySlotChoices } from "../../components/orders/components";
 import { AccountChoices, type AccountChoice } from "../../components/AccountChoices";
 import { TicketRail } from "../../components/tickets/TicketRail";
-import { useRef, useState } from "react";
+import { useEffect,useRef, useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
 import { FacilityGroups } from "../../components/FacilityGroups";
 
@@ -31,13 +31,14 @@ export function TicketFlow({
   lottery, timed=false, submitPasses, submitLottery,
   day,
   tickets,
-  facilitiesFor,
+  facilitiesFor,onScreen,
 }: {
   lottery: boolean; timed?:boolean;
   submitLottery:(ids:string[],fid:string,slot:FlowSlot)=>Promise<FlowReceipt[]>;
   submitPasses:(ids:string[],fid:string,slot:FlowSlot)=>Promise<string[]>;
   tickets: AccountChoice[];
   day: string;
+  onScreen:(screen:{stage:string;facility:string})=>void;
   facilitiesFor: (ticketId: string) => FlowFacility[];
 }) {
   const [step, setStep] = useState<
@@ -45,6 +46,7 @@ export function TicketFlow({
   >("ticket");
   const [ids, setIds] = useState<string[]>([]),
     [fid, setFid] = useState("");
+  useEffect(()=>onScreen({stage:step,facility:fid}),[step,fid,onScreen]);
   const [selection, setSelection] = useState<FlowSlot>();
   const [results, setResults] = useState<
       (FlowReceipt & { ticketId: string; label: string })[]
@@ -54,8 +56,6 @@ export function TicketFlow({
   const lock = useRef(false);
   const eligible = tickets.filter(t => !t.restriction);
   const selected = eligible.filter(t => ids.includes(t.id));
-  const [offered,setOffered]=useState<FlowFacility[]>([]);
-  const [shownFacility,setShownFacility]=useState<FlowFacility>();
   const [plan, setPlan] = useState<FlowSlot[]>([]);
   const lists = selected.map((t) => facilitiesFor(t.id));
   const facilities = (lists[0] ?? []).map((f) => {
@@ -109,9 +109,9 @@ export function TicketFlow({
   function choose(f: FlowFacility) {
     const latest=facilities.find(item=>item.id===f.id);
     if(!latest || latest.reason || (!pickSlot && allocate(latest)[0]?.id!==allocate(f)[0]?.id)){
-      setOffered(facilities);setError("受付状況が変わりました。施設を選び直してください。");return;
+      setError("受付状況が変わりました。施設を選び直してください。");return;
     }
-    setShownFacility(latest);
+    
     setFid(f.id);
     setSelection(undefined);
     setPlan(lottery ? [] : allocate(f));
@@ -146,7 +146,7 @@ export function TicketFlow({
       className="p-ticket-flow"
       aria-label={lottery ? "抽選応募" : "先着順発券"}
     >
-      {(step==="facility" || step==="slot") && <PullToRefresh onRefresh={()=>{setOffered(facilities);setShownFacility(facility)}}/>}
+      {(step==="facility" || step==="slot") && <PullToRefresh/>}
       <p className="u-small">
         ステップ {sequence.indexOf(step) + 1} / {sequence.length}
       </p>
@@ -174,7 +174,7 @@ export function TicketFlow({
               disabled={!selected.length}
               onClick={() => {
                 setFid("");
-                setOffered(facilities);move("facility");
+                move("facility");
               }}
             >
               次へ
@@ -186,7 +186,7 @@ export function TicketFlow({
       {step === "facility" && (
         <FacilityGroups
           lottery={lottery}
-          facilities={lottery?facilities:offered}
+          facilities={facilities}
           reason={(f) => f.reason}
         >
           {(f, reason) => (
@@ -210,7 +210,7 @@ export function TicketFlow({
           {lottery && facility?.reason && <p>{facility.reason}</p>}
           {timed ? <HourlySlotChoices
             value={selection?.id ?? ""}
-            items={(shownFacility?.slots ?? []).map(slot => ({
+            items={(facility?.slots ?? []).map(slot => ({
               id: slot.id,
               start: slot.time.slice(0, 5),
               name: slot.time,
@@ -218,7 +218,7 @@ export function TicketFlow({
               disabled: !slot.available,
             }))}
             onChange={id => {
-              const slot = shownFacility?.slots.find(s => s.id === id && s.available);
+              const slot = facility?.slots.find(s => s.id === id && s.available);
               if (slot) {setSelection(slot);setError("");}
             }}
           /> : facility?.slots.map((s) => (
@@ -331,7 +331,7 @@ export function TicketFlow({
           {timed && step === "slot" && (
             <button type="button" className="c-button c-button--primary"
               disabled={!selection || busy} onClick={() => {
-                if(!isValid()){setShownFacility(facility);setSelection(undefined);setError("選択した利用枠の受付が終了したか、人数分の空きがありません。選び直してください。");return;}
+                if(!isValid()){setSelection(undefined);setError("選択した利用枠の受付が終了したか、人数分の空きがありません。選び直してください。");return;}
                 move("confirm");
               }}>
               内容確認へ

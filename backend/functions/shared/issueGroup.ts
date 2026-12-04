@@ -1,3 +1,4 @@
+import {copyDaily,dailyRef} from "../shared/daily.ts";
 import { id } from "../shared/validation.ts";
 import type { OperationContext } from "../context.ts";
 import { requireValue } from "../shared/validation.ts";
@@ -52,7 +53,7 @@ export async function issueGroup(
             (last.usedAt || last.canceledAt || now >= last.createdAt + 7200000),
           "まだ再取得できないチケットがあります。",
         );
-        if (last.status === "issued") expire = { root:lastRef, mirror:ref("firstComeTickets",lastRef.id,last.facilityId) };
+        if (last.status === "issued") expire = { root:lastRef, daily:dailyRef(ref("users",key),today,"firstComeTickets",lastRef.id), mirror:ref("firstComeTickets",lastRef.id,last.facilityId) };
       }
       return {
         key,
@@ -65,6 +66,7 @@ export async function issueGroup(
   tx.update(slotRef, { issued: slot.issued + claims.length });
   for (const { key, accountDay, expire, ticket } of claims) {
     if (expire) {
+      tx.update(expire.daily,{"data.status":"expired"});
       tx.update(expire.root,{status:"expired"});
       tx.update(expire.mirror,{status:"expired"});
     }
@@ -80,8 +82,10 @@ export async function issueGroup(
       status: "issued",
       createdAt: now,
     };
-    tx.create(ticket,data);
-    tx.create(ref("firstComeTickets",ticket.id,p.facilityId),data);
+    const snapshot={...data,facilityName:f.name??""};
+    copyDaily(tx,ref("users",key),ticket,snapshot);
+    tx.create(ticket,snapshot);
+    tx.create(ref("firstComeTickets",ticket.id,p.facilityId),snapshot);
     tx.set(accountDay, { [lastKey]: ticket.id }, {merge:true});
   }
   return { ids: claims.map((c) => c.ticket.id) };

@@ -1,3 +1,4 @@
+import {copyDaily,dailyRef} from "../shared/daily.ts";
 import type { OperationContext } from "../context.ts";
 import { requireValue } from "../shared/validation.ts";
 import { snapshotCart } from "./snapshotCart.ts";
@@ -7,14 +8,13 @@ export async function editOrder({ tx, ref, p, get, owned }: OperationContext) {
   const order = await get(reference);
   owned(order);
   requireValue(order.status === "reserved", "来店待ちの注文のみ変更できます。");
-  tx.update(
-    reference,
-    await snapshotCart(
+  const cart=await snapshotCart(
       { get, ref, p },
       order.facilityId,
       order.start,
       order.items,
-    ),
-  );
+    );
+  tx.update(reference,cart);
+  copyDaily(tx,ref("users",order.userId),reference,{...order,...cart});
   return {};
 }

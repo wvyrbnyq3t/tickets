@@ -1,3 +1,4 @@
+import {copyDaily,dailyRef} from "../shared/daily.ts";
 import { id } from "../shared/validation.ts";
 import type { OperationContext } from "../context.ts";
 import { requireValue, integer } from "../shared/validation.ts";
@@ -18,7 +19,7 @@ export async function reserveOrder({
 }: OperationContext) {
   const slot = ref("mobileOrderTimeSlots", p.slotId, id(p.facilityId)),
     s = await get(slot);
-  await facility(s.facilityId, "mobileOrder");
+  const venue=await facility(s.facilityId, "mobileOrder");
   const people = integer(p.people ?? 1, 1, 99);
   requireValue(
     s.date === today &&
@@ -31,7 +32,8 @@ export async function reserveOrder({
   const cart = await snapshotCart({ get, ref, p }, s.facilityId, s.start),
     order = db.collection("mobileOrders").doc();
   tx.update(slot, { reserved: s.reserved + people });
-  tx.create(order, {
+  const data={
+    facilityName:venue.name??"",
     orderId: order.id,
     userId: uid,
     userName: user.displayName ?? user.name ?? "ゲスト",
@@ -49,6 +51,8 @@ export async function reserveOrder({
     readyAt: null,
     completedAt: null,
     canceledAt: null,
-  });
+  };
+  tx.create(order,data);
+  copyDaily(tx,ref("users",uid),order,data);
   return { id: order.id };
 }

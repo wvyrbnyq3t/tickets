@@ -1,3 +1,4 @@
+import {copyDaily} from "../shared/daily.ts";
 import type { OperationContext } from "../context.ts";
 import { doc, runTransaction, serverTimestamp, increment } from "firebase/firestore";
 import { requireValue } from "./validation.ts";
@@ -26,6 +27,7 @@ export async function cancelTickets({ db, uid, action, p, ref }: Pick<OperationC
       );
       const patch = { status:"canceled", canceledAt:serverTimestamp() };
       tx.update(r,patch);
+      copyDaily(db,tx,r,{...ticket,...patch});
       tx.update(doc(db,"facilities",ticket.facilityId,r.parent.id,r.id),patch);
       tx.update(slot, { issued: increment(-1), lastCanceledTicket: r.id });
     });

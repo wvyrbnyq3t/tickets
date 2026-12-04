@@ -27,6 +27,14 @@ service cloud.firestore {
   function facilityAfter(f,g,id){return getAfter(/databases/$(database)/documents/facilities/$(f)/$(g)/$(id)).data;}
   function inGroup(g){return signed() && g is string && exists(/databases/$(database)/documents/accountGroups/$(g)/accountMembers/$(uid()));}
   function sharedTicket(t){return signed() && (t.userId==uid() || inGroup(t.get('groupId',null)));}
+  match /users/{u}/tickets/{date}/items/{key}{
+    allow read: if signed() && uid()==u;
+    function matchesSource(){let n=request.resource.data;let d=n.data;
+      return n.kind in ['lotteryTickets','firstComeTickets','mobileOrders'] && key==n.kind+'_'+n.id
+        && d.userId==u && d.date==date && d==afterDoc(n.kind,n.id)
+        && (u==uid() || staff(d.facilityId) || (n.kind!='mobileOrders' && sharedTicket(d)));}
+    allow create,update: if signed() && matchesSource();
+  }
   match /users/{u}/orderRequests/{id}{
     allow get: if signed() && u==uid();
     allow create: if signed() && u==uid() && request.resource.data.keys().hasOnly(['orderId','createdAt'])
@@ -176,7 +184,7 @@ service cloud.firestore {
       let o=request.resource.data; let s=facilityBefore(o.facilityId,'mobileOrderTimeSlots',o.slotId);
       let n=facilityAfter(o.facilityId,'mobileOrderTimeSlots',o.slotId);
       return signed() && o.userId==uid() && o.userName==user().displayName && o.orderId==id
-        && o.keys().hasOnly(['orderId','facilityId','userId','userName','slotId','date','start','end','people','items','total','status','createdAt','arrivedAt','queueSequence','readyAt','completedAt','canceledAt'])
+        && o.get('facilityName','')==oldDoc('facilities',o.facilityId).get('name','') && o.keys().hasOnly(['facilityName','orderId','facilityId','userId','userName','slotId','date','start','end','people','items','total','status','createdAt','arrivedAt','queueSequence','readyAt','completedAt','canceledAt'])
         && o.status=='reserved' && o.arrivedAt==null && o.queueSequence==null && o.readyAt==null && o.completedAt==null && o.canceledAt==null
         && o.createdAt is int && o.createdAt>=request.time.toMillis()-300000 && o.createdAt<=request.time.toMillis()+300000
         && o.people is int && o.people>=1 && o.people<=99 && oldDoc('facilities',o.facilityId).mobileOrder

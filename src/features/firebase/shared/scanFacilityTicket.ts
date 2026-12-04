@@ -1,3 +1,4 @@
+import {copyDaily} from "../shared/daily.ts";
 import type { OperationContext } from "../context.ts";
 import { doc, serverTimestamp } from "firebase/firestore";
 import { requireValue } from "../shared/validation.ts";
@@ -38,6 +39,7 @@ export async function scanFacilityTicket({
       usedBy: uid,
     };
     tx.update(snap.ref,patch);
+    copyDaily(db,tx,snap.ref,{...t,...patch});
     tx.update(doc(db,"facilities",t.facilityId,snap.ref.parent.id,snap.id),patch);
   }
   return { status: p.mode === "use" ? "used" : "valid" };

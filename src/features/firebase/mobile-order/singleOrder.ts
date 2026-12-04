@@ -1,3 +1,4 @@
+import {copyDaily} from "../shared/daily.ts";
 import {doc,runTransaction,serverTimestamp,type Firestore,type DocumentData} from "firebase/firestore";
 import {integer,id,requireValue} from "../shared/validation.ts";
 import {onSale,typesFor} from "../../../../backend/functions/menu-options.ts";
@@ -27,12 +28,14 @@ export async function saveSingleOrder(db:Firestore,uid:string,action:string,p:Do
     const price=saved?.unitPrice??menu.price,name=saved?.productName??menu.name;
     const total=price*quantity;
     const items=[{menuId:row.menuId,drinkId:null,drinkName:null,orderType:"single",productName:name,name:saved?.name??name,unitPrice:price,quantity,subtotal:total}];
-    if(editing)tx.update(order,{items,total});
+    if(editing){tx.update(order,{items,total});copyDaily(db,tx,order,{...old,items,total});}
     else {
       const profile=(await tx.get(doc(db,"users",uid))).data();
       const people=integer(p.people??1,1,99);
       requireValue(booking.enabled && booking.withinHours!==false && booking.reserved+people<=booking.capacity,"この枠は受付できません。");
-      tx.set(order,{orderId:order.id,facilityId:fid,userId:uid,userName:profile?.displayName??"ゲスト",slotId,date:booking.date,start:booking.start,end:booking.end,people,items,total,status:"reserved",createdAt:Date.now(),arrivedAt:null,queueSequence:null,readyAt:null,completedAt:null,canceledAt:null});
+      const venue=await tx.get(doc(db,"facilities",fid));
+      const data={facilityName:venue.get("name")??"",orderId:order.id,facilityId:fid,userId:uid,userName:profile?.displayName??"ゲスト",slotId,date:booking.date,start:booking.start,end:booking.end,people,items,total,status:"reserved",createdAt:Date.now(),arrivedAt:null,queueSequence:null,readyAt:null,completedAt:null,canceledAt:null};
+      tx.set(order,data);copyDaily(db,tx,order,data);
       tx.update(slot,{reserved:booking.reserved+people,lastReservedOrder:order.id});
     }
     tx.set(receipt,{orderId:order.id,createdAt:serverTimestamp()});

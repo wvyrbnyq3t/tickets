@@ -26,7 +26,7 @@ function TicketSheet({items,close}:{items:Plan[];close:()=>void}){
    {p.ended && <p>{p.state}</p>}
  </article>)}</TicketRail></dialog>
 }
-export function GuestPlans({plans,cancel,options,selectPage,openOrder}:{openOrder:(id:string)=>void;options:string[][];selectPage:(id:string)=>void;plans:Plan[];cancel:(items:Plan[])=>Promise<unknown>|void}){
+export function GuestPlans({plans,cancel,options,selectPage,openOrder,prepareOptions}:{prepareOptions:()=>Promise<void>;openOrder:(id:string)=>void;options:string[][];selectPage:(id:string)=>void;plans:Plan[];cancel:(items:Plan[])=>Promise<unknown>|void}){
  const [params,setParams]=useSearchParams();
  const [sheet,setSheet]=useState(""),[choosing,choose]=useState(false),[ids,select]=useState<string[]>([]),[error,fail]=useState(""),[busy,wait]=useState(false);
  const rows=new Map<string,Plan[]>();
@@ -51,7 +51,7 @@ export function GuestPlans({plans,cancel,options,selectPage,openOrder}:{openOrde
  {!first.ended && first.kind!=="モバイルオーダー"&&<div className="p-plan-detail__actions">{choosing?<><button disabled={busy} className="c-button" onClick={()=>{choose(false);select([]);fail("")}}>戻る</button>{items.some(p=>ids.includes(p.id)&&p.kind!=="抽選チケット") || !ids.length ? <ConfirmTicketCancellation facility={first.facility} schedule={first.date+"　"+first.time} count={items.filter(p=>ids.includes(p.id)).length} busy={busy} onConfirm={confirm}/> : <button className="c-button c-button--primary" disabled={busy||!ids.length} onClick={confirm}>キャンセルする</button>}</>:<><button className="c-button" onClick={()=>choose(true)}>キャンセル</button><Button size="sm" className="c-button--primary" onClick={()=>setSheet(key)}>チケットを表示する</Button></>}</div>}
  {error&&<p role="alert">{error}</p>}</>:<p>このプランに表示できるチケットはありません。</p>}{modal}</section>;
  return <>
- <h2>取得したプラン</h2><GuestPlanNavigation options={options} select={selectPage}/><button className="c-button" onClick={()=>selectPage("history")}>注文履歴</button>{[false,true].map(ended=>{
+ <h2>取得したプラン</h2><GuestPlanNavigation prepare={prepareOptions} options={options} select={selectPage}/><button className="c-button" onClick={()=>selectPage("history")}>注文履歴</button>{[false,true].map(ended=>{
  const groups=[...rows].filter(([,g])=>g[0].ended===ended).sort(([,a],[,b])=>(a[0].date+a[0].time).localeCompare(b[0].date+b[0].time)*(ended?-1:1));
  return <section key={String(ended)}><h3>{ended?"終了したプラン":"これからのプラン"}</h3>
  {!groups.length&&<p>該当するプランはありません。</p>}

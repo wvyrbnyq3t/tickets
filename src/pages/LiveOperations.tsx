@@ -35,7 +35,7 @@ import { FacilityGroups } from "../components/FacilityGroups";
 import { HourlySlotChoices } from "../components/orders/components";
 import {
   useEffect,
-  useMemo,
+  useMemo, useRef,
   useState,
   type FormEvent,
   type ReactNode,
@@ -201,14 +201,16 @@ function LiveSession({ adapter, user }: { adapter: Adapter; user: User }) {
     };
   }, [adapter, user]);
   useEffect(() => {
+    if(!profile || profile.role==="guest")return;
     const stops = publicGroups.map((g) =>
       adapter.subscribe(g, [], (list) => update(g, list), error),
     );
     return () => stops.forEach((s) => s());
-  }, [adapter]);
+  }, [adapter,profile?.role]);
   const all = rows.facilities ?? [],
     facilityKeys = all.map((f) => f.id).join("|");
   useEffect(() => {
+    if(profile?.role!=="cast")return;
     setAssign({});
     const stops = all.map((f) =>
       adapter.subscribeAssignment(
@@ -219,56 +221,10 @@ function LiveSession({ adapter, user }: { adapter: Adapter; user: User }) {
       ),
     );
     return () => stops.forEach((s) => s());
-  }, [facilityKeys, user.uid, adapter]);
+  }, [facilityKeys, user.uid, adapter,profile?.role]);
   const admin = profile?.role === "admin",
     guest = profile?.role === "guest",
     operator = profile?.role === "cast";
-  const [memberships, setMemberships] = useState<Membership[]>([]);
-  useEffect(
-    () =>
-      guest
-        ? adapter.groups.watchMine(user.uid, setMemberships, error)
-        : undefined,
-    [adapter, guest, user.uid],
-  );
-  const [groupRows, setGroupRows] = useState<Record<string, Rows>>({});
-  useEffect(() => {
-    let live = true;
-    const stops = memberships.flatMap((m) =>
-      (
-        ["lotteryApplications", "lotteryTickets", "firstComeTickets"] as const
-      ).map((g) =>
-        adapter.subscribe(
-          g,
-          [{ field: "groupId", value: m.groupId }],
-          (list) => {
-            if (live)
-              setGroupRows((prev) => ({
-                ...prev,
-                [m.groupId]: { ...prev[m.groupId], [g]: list },
-              }));
-          },
-          error,
-        ),
-      ),
-    );
-    return () => {
-      live = false;
-      stops.forEach((stop) => stop());
-    };
-  }, [adapter, memberships]);
-  const guestRows = { ...rows };
-  for (const key of [
-    "lotteryApplications",
-    "lotteryTickets",
-    "firstComeTickets",
-  ]) {
-    const all = [
-      ...(rows[key] ?? []),
-      ...memberships.flatMap((m) => groupRows[m.groupId]?.[key] ?? []),
-    ];
-    guestRows[key] = Array.from(new Map(all.map((r) => [r.id, r])).values());
-  }
   const facilities = operator ? all.filter((f) => assign[f.id]) : all;
   const [staffPage, setStaffPage] = useState("scan");
   const [adminPage, setAdminPage] = useState("administration");
@@ -303,7 +259,7 @@ function LiveSession({ adapter, user }: { adapter: Adapter; user: User }) {
     : (liveFacilities.find((f) => f.id === scope) ?? liveFacilities[0]);
   const selected = workFacility;
   useEffect(() => {
-    if (!profile) return;
+    if (!profile || guest) return;
     const scopeFilter = guest
       ? [{ field: "userId" as const, value: user.uid }]
       : [{ field: "facilityId" as const, value: selected?.id ?? "" }];
@@ -320,15 +276,6 @@ function LiveSession({ adapter, user }: { adapter: Adapter; user: User }) {
     if (admin)
       stops.push(
         adapter.subscribe("users", [], (list) => update("users", list), error),
-      );
-    if (guest)
-      stops.push(
-        adapter.subscribe(
-          "queuePositions",
-          [],
-          (list) => update("queuePositions", list),
-          error,
-        ),
       );
     return () => stops.forEach((s) => s());
   }, [profile?.role, selected?.id, user.uid, adapter]);
@@ -398,34 +345,7 @@ function LiveSession({ adapter, user }: { adapter: Adapter; user: User }) {
             {!profile ? (
               <p>利用権限を確認中…</p>
             ) : guest ? (
-              <RefreshData.Provider
-                value={async () => {
-                  const groups = [...publicGroups, ...privateGroups] as const;
-                  await Promise.all(
-                    groups.map(async (g) => {
-                      const filters = (
-                        publicGroups as readonly string[]
-                      ).includes(g)
-                        ? []
-                        : [{ field: "userId" as const, value: user.uid }];
-                      update(g, await adapter.refresh(g, filters));
-                    }),
-                  );
-                }}
-              >
-                <Guest
-                  {...{
-                    rows: guestRows,
-                    today,
-                    clock,
-                    run,
-                    memberships,
-                    adapter,
-                  }}
-                  userName={profile.displayName || "ゲスト"}
-                  userId={user.uid}
-                />
-              </RefreshData.Provider>
+              <Guest {...{today,clock,run,adapter}} userName={profile.displayName||"ゲスト"} userId={user.uid}/>
             ) : (
               <>
                 {admin && adminPage === "administration" && (
@@ -562,27 +482,11 @@ function LiveSession({ adapter, user }: { adapter: Adapter; user: User }) {
     </div>
   );
 }
-function Guest({
-  memberships,
-  adapter,
-  rows,
-  today,
-  clock,
-  run,
-  userName,
-  userId,
-}: {
-  memberships: Membership[];
-  adapter: Adapter;
-  rows: Rows;
-  today: string;
-  clock: string;
-  run: Run;
-  userName: string;
-  userId: string;
-}) {
-  const navigate = useNavigate(),
-    location = useLocation();
+function Guest({adapter,today,clock,run,userName,userId}:{adapter:Adapter;today:string;clock:string;run:Run;userName:string;userId:string}){
+  const [rows,setRows]=useState<Rows>({});
+  const [memberships,setMemberships]=useState<Membership[]>([]);
+  const [loadError,setLoadError]=useState("");
+  const revision=useRef(0);
   const [detailOrder, setDetailOrder] = useState("");
   const [view, setView] = useState("メインページ"),
     [step, setStep] = useState(2),
@@ -592,16 +496,64 @@ function Guest({
     [qty, setQty] = useState<Record<string, number>>({}),
     [editing, setEditing] = useState("");
   const [chosenGroup, chooseGroup] = useState("");
+  const [ticketScreen,setTicketScreen]=useState({stage:"ticket",facility:""});
+  const service=({"抽選":"lottery","先着順":"firstCome","時間指定先着":"timed","モバイルオーダー":"mobileOrder"} as Record<string,string>)[view];
+  const orderFlow=view==="モバイルオーダー";
+  const stage=orderFlow?(step===2?"facility":step===3?"slot":step===4?"menu":"review"):ticketScreen.stage;
+  const scope=stage==="slot"?(orderFlow?fid:ticketScreen.facility):stage==="menu"?fid:"";
+  const [loading,setLoading]=useState(false);
+  async function load(){
+    const token=++revision.current;
+    const write=(patch:Rows)=>{if(token===revision.current)setRows(prev=>({...prev,...patch}));};
+    setLoadError("");setLoading(true);
+    try{
+      if(view==="メインページ"){write({lotteryTickets:[],firstComeTickets:[],mobileOrders:[],...await adapter.daily(userId,today)});return;}
+      if(view==="注文履歴"){write({mobileOrders:await adapter.refresh("mobileOrders",[{field:"userId",value:userId}])});return;}
+      if(view==="同行グループ" || (service && !orderFlow && stage==="ticket")){
+        const own=await adapter.daily(userId,today);
+        const patch:Rows={firstComeTickets:own.firstComeTickets??[],lotteryTickets:own.lotteryTickets??[]};
+        const groups=chosenGroup?[chosenGroup]:[];
+        for(const kind of ["lotteryApplications","lotteryTickets","firstComeTickets"] as const){
+          const shared=await Promise.all(groups.map(value=>adapter.refresh(kind,[{field:"groupId",value},{field:"date",value:today}])));
+          const mine=kind==="lotteryApplications"?await adapter.refresh(kind,[{field:"userId",value:userId},{field:"date",value:today}]):patch[kind];
+          patch[kind]=Array.from(new Map([...mine,...shared.flat()].map(r=>[r.id,r])).values());
+        }
+        write({...patch,mobileOrders:[]});return;
+      }
+      if(!service || stage==="review" || stage==="confirm" || stage==="result")return;
+      if(stage==="menu"){write({menus:await adapter.refresh("menus",[{field:"facilityId",value:scope}])});return;}
+      if(stage==="slot" || stage==="facility"){
+        const venues=stage==="facility"?await adapter.refresh("facilities",[]):[];
+        const ids=stage==="slot"?[scope]:venues.filter((f:Row)=>f[service]).map(f=>f.id);
+        const kind=orderFlow?"mobileOrderTimeSlots":service==="lottery"?"lotterySlots":"firstComeSlots";
+        const slots=await Promise.all(ids.filter(Boolean).map(value=>adapter.refresh(kind,[{field:"facilityId",value},{field:"date",value:today}])));
+        const menuFlags=orderFlow && stage==="facility"?await Promise.all(ids.map(async id=>({id,available:await adapter.hasActiveMenu(id)}))):undefined;
+        write({...stage==="facility"?{facilities:venues}:{},...menuFlags?{menuFlags}:{},[kind]:slots.flat()});
+      }
+    }catch(e){if(token===revision.current)setLoadError(textError(e));throw e;}
+    finally{if(token===revision.current)setLoading(false);}
+  }
+  useEffect(()=>{void load().catch(()=>{});return ()=>{revision.current++};},[userId,today,view,service,stage,scope,chosenGroup]);
+  useEffect(()=>{if(view!=="同行グループ" && (!service || orderFlow))return;
+    return adapter.groups.watchMine(userId,setMemberships,e=>setLoadError(textError(e)));
+  },[view,service,userId,adapter]);
+  useEffect(()=>{if(view!=="注文詳細" || !detailOrder)return;
+    return adapter.watchOrder(detailOrder,list=>setRows(r=>({...r,mobileOrders:list})),e=>setLoadError(textError(e)));
+  },[view,detailOrder,adapter]);
+  const order=rows.mobileOrders?.find(o=>o.id===detailOrder);
+  useEffect(()=>{if(view!=="注文詳細" || order?.status!=="arrived")return;
+    return adapter.watchAhead(order.facilityId,order.queueSequence,list=>setRows(r=>({...r,queuePositions:list})),e=>setLoadError(textError(e)));
+  },[adapter,view,order?.facilityId,order?.status,order?.queueSequence]);
   const groupId = memberships.some((m) => m.groupId === chosenGroup)
     ? chosenGroup
     : "";
   const [memberList, setMemberList] = useState<Membership[]>([]);
   useEffect(() => {
-    if (!groupId) return;
+    if (!groupId || !service || orderFlow) return;
     return adapter.groups.watchMembers(groupId, setMemberList, () =>
       setMemberList([]),
     );
-  }, [adapter, groupId]);
+  }, [adapter, groupId,service,orderFlow]);
   const participants = groupId
     ? memberList
         .filter((m) => m.groupId === groupId)
@@ -734,8 +686,8 @@ function Guest({
   }
   function storeReason(f: Row) {
     if (
-      !(rows.menus ?? []).some(
-        (m) => m.facilityId === f.id && m.active !== false,
+      !(rows.menuFlags ?? []).some(
+        (m) => m.id === f.id && m.available,
       )
     )
       return "注文可能な商品がありません。";
@@ -776,9 +728,6 @@ function Guest({
           disabled: status !== "受付中",
         };
       });
-  const [offeredSlots, setOfferedSlots] = useState<
-    ReturnType<typeof currentSlotOptions>
-  >([]);
   const [selectionError, setSelectionError] = useState("");
   function nextOrderStep() {
     if (step === 2) {
@@ -787,7 +736,6 @@ function Guest({
         setSelectionError(reason);
         return;
       }
-      setOfferedSlots(currentSlotOptions());
     }
     if (
       step === 3 &&
@@ -795,7 +743,6 @@ function Guest({
         (option) => option.id === sid && !option.disabled,
       )
     ) {
-      setOfferedSlots(currentSlotOptions());
       setSid("");
       setSelectionError(
         "選択した利用枠の受付が終了したか、満枠になりました。選び直してください。",
@@ -841,10 +788,10 @@ function Guest({
         groupId: t.groupId,
         code: t.id,
         kind: "抽選チケット",
-        facility: facilityName(t.facilityId),
+        facility: t.facilityName || facilityName(t.facilityId),
         date: t.date,
-        time: slot?.session ?? "",
-        detail: slot?.title,
+        time: t.session ?? slot?.session ?? "",
+        detail: t.title ?? slot?.title,
         state: t.status === "used" ? "使用済み" : expired ? "期限切れ" : "当選",
         ended: t.status !== "issued" || expired,
       };
@@ -861,7 +808,7 @@ function Guest({
       groupId: t.groupId,
       code: t.id,
       kind: t.timed ? "時間指定先着チケット" : "先着順チケット",
-      facility: facilityName(t.facilityId),
+      facility: t.facilityName || facilityName(t.facilityId),
       date: t.date,
       time: t.start + "〜" + t.end,
       state: states[expired ? "expired" : t.status],
@@ -873,19 +820,23 @@ function Guest({
       facilityId: o.facilityId,
       id: o.id,
       kind: "モバイルオーダー",
-      facility: facilityName(o.facilityId),
+      facility: o.facilityName || facilityName(o.facilityId),
       date: o.date,
       time: o.start + "〜" + o.end,
       state: states[o.status],
       ended: ["completed", "canceled"].includes(o.status),
     });
   return (
-    <>
+    <RefreshData.Provider value={load}>
       {view !== "メインページ" && (
         <Button onClick={() => setView("メインページ")}>メインページへ</Button>
       )}
       <h1>{view}</h1>
-      {view === "メインページ" && (
+      {loading && <p role="status">読み込み中…</p>}
+      {loadError && <p role="alert">{loadError} <Button onClick={()=>void load().catch(()=>{})}>再読み込み</Button></p>}
+      {view==="メインページ" && <Button onClick={()=>setView("同行グループ")}>同行グループのチケット・設定</Button>}
+      {view==="同行グループ" && <label>共有チケットを表示するグループ<select value={chosenGroup} onChange={e=>chooseGroup(e.target.value)}><option value="">自分のチケット</option>{memberships.map(m=><option key={m.groupId} value={m.groupId}>{m.groupName}</option>)}</select></label>}
+      {view === "同行グループ" && (
         <AccountGroups
           api={adapter.groups}
           uid={userId}
@@ -906,19 +857,21 @@ function Guest({
           </select>
         </label>
       )}
-      {view === "メインページ" && (
+      {(view === "メインページ" || view==="同行グループ") && (
         <GuestPlans
           openOrder={(id) => {
             setDetailOrder(id);
             setView("注文詳細");
           }}
+          prepareOptions={async()=>{const venues=await adapter.refresh("facilities",[]);setRows(r=>({...r,facilities:venues}));}}
           options={[
             ["抽選", "抽選チケット", "lottery"],
             ["先着順", "先着順チケット", "firstCome"],
             ["時間指定先着", "時間指定先着チケット", "timed"],
             ["モバイルオーダー", "モバイルオーダー", "mobileOrder"],
-          ].filter(([, , service]) => facilities.some((f) => f[service]))}
+          ].filter(([, , service])=>facilities.some(f=>f[service]))}
           selectPage={(id) => {
+            setTicketScreen({stage:"ticket",facility:""});
             if (id === "モバイルオーダー") fresh();
             setView(id === "history" ? "注文履歴" : id);
           }}
@@ -929,13 +882,14 @@ function Guest({
                 id: p.id,
                 lottery: p.kind === "抽選チケット",
               })),
-            })
+            }).then(()=>load())
           }
         />
       )}
       {["抽選", "先着順", "時間指定先着"].includes(view) && (
         <TicketFlow
           key={view + groupId}
+          onScreen={setTicketScreen}
           lottery={view === "抽選"}
           timed={timed}
           day={today}
@@ -1007,9 +961,7 @@ function Guest({
       {view === "モバイルオーダー" && (
         <>
           {(step === 2 || step === 3) && (
-            <PullToRefresh
-              onRefresh={() => setOfferedSlots(currentSlotOptions())}
-            />
+            <PullToRefresh/>
           )}
           {selectionError && <p role="alert">{selectionError}</p>}
           <p>ステップ {step - 1} / 6</p>
@@ -1062,7 +1014,7 @@ function Guest({
                 setChosenSlot(undefined);
                 setSelectionError("");
               }}
-              items={offeredSlots}
+              items={currentSlotOptions()}
             />
           )}
           {step === 4 && (
@@ -1094,7 +1046,7 @@ function Guest({
           {!productOpen && step < 6 && (
             <Button
               disabled={
-                (step === 2 && !fid) ||
+                loading || !!loadError || (step === 2 && !fid) ||
                 (step === 3 && !sid) ||
                 (step === 4 && !items.length)
               }
@@ -1137,7 +1089,7 @@ function Guest({
           .map((o) => (
             <section className="c-list-item" key={o.id}>
               <h2>
-                {facilities.find((f) => f.id === o.facilityId)?.name}　
+                {o.facilityName || facilities.find((f) => f.id === o.facilityId)?.name}　
                 {states[o.status]}
               </h2>
               <p>
@@ -1194,7 +1146,7 @@ function Guest({
               )}
             </section>
           ))}
-    </>
+    </RefreshData.Provider>
   );
 }
 type Field = {

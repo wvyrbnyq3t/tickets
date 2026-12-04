@@ -1,10 +1,11 @@
+import {copyDaily} from "../shared/daily.ts";
 import type { OperationContext } from "../context.ts";
 import { increment, serverTimestamp } from "firebase/firestore";
 import { requireValue } from "../shared/validation.ts";
 import { arrivalRestriction } from "../../../../backend/functions/arrival-window.ts";
 // 到着・調理・受け渡しと受付枠を更新する。
 export async function changeOrderStatus({
-  p,
+  db,p,
   action,
   tx,
   get,
@@ -14,6 +15,7 @@ export async function changeOrderStatus({
 }: OperationContext) {
   const r = ref("mobileOrders", p.id),
     o = await get(r);
+  const update=(patch:Record<string,unknown>)=>{tx.update(r,patch);copyDaily(db,tx,r,{...o,...patch});};
   const position = ref("queuePositions", r.id, o.facilityId);
   if (action === "cancelOrder") {
     requireValue(o.status === "reserved", "来店待ちの注文を選択してください。");
@@ -21,7 +23,7 @@ export async function changeOrderStatus({
       reserved: increment(-o.people),
       lastCanceledOrder: r.id,
     });
-    tx.update(r, { status: "canceled", canceledAt: serverTimestamp() });
+    update({ status: "canceled", canceledAt: serverTimestamp() });
   } else if (action === "arriveOrder") {
     // 店舗ごとの通番を採番し、到着とキュー追加を一緒に確定する。
     requireValue(o.status === "reserved", "すでに到着済みです。");
@@ -31,16 +33,16 @@ export async function changeOrderStatus({
     const sequence = ((await tx.get(counter)).data()?.sequence ?? 0) + 1;
     tx.set(counter, { sequence, orderId: r.id });
     tx.set(position, { facilityId: o.facilityId, sequence });
-    tx.update(r, {
+    update({
       status: "arrived",
       arrivedAt: serverTimestamp(),
       queueSequence: sequence,
     });
   } else if (action === "readyOrder") {
     tx.delete(position);
-    tx.update(r, { status: "ready", readyAt: serverTimestamp() });
+    update({ status: "ready", readyAt: serverTimestamp() });
   } else {
-    tx.update(r, { status: "completed", completedAt: serverTimestamp() });
+    update({ status: "completed", completedAt: serverTimestamp() });
   }
   return {};
 }

@@ -1,3 +1,4 @@
+import {copyDaily,dailyRef} from "../shared/daily.ts";
 import { id } from "../shared/validation.ts";
 import type { OperationContext } from "../context.ts";
 import { requireValue } from "../shared/validation.ts";
@@ -18,7 +19,7 @@ export async function lottery({
 }: OperationContext) {
   const r = ref("lotterySlots", p.slotId, id(p.facilityId)),
     slot = await get(r);
-  await facility(slot.facilityId, "lottery");
+  const venue=await facility(slot.facilityId, "lottery");
   if (p.expectedSession !== undefined)
     requireValue(
       slot.session === p.expectedSession && slot.issued < slot.capacity,
@@ -64,7 +65,8 @@ export async function lottery({
       ticketId: ticket?.id ?? null,
     });
     if (ticket) {
-      const data = { ...shared, status: "issued" };
+      const data = { ...shared, status:"issued", facilityName:venue.name??"",session:slot.session,title:slot.title??"" };
+      copyDaily(tx,ref("users",key),ticket,data);
       tx.create(ticket, data);
       tx.create(ref("lotteryTickets",ticket.id,slot.facilityId), data);
     }

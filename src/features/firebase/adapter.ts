@@ -15,7 +15,7 @@ import {
   collection,
   doc,
   getFirestore,
-  getDocsFromServer,
+  getDocsFromServer, limit,
   onSnapshot,
   query,
   where,
@@ -135,6 +135,26 @@ export function createFirebaseAdapter(config: FirebaseOptions) {
     query(facilityId ? collection(db,"facilities",facilityId,group) : collection(db,group),
       ...filters.map(f=>where(f.field,"==",f.value)));
   return {
+    async hasActiveMenu(fid:string){
+      const snap=await getDocsFromServer(query(collection(db,"facilities",fid,"menus"),where("active","==",true),limit(1)));
+      return !snap.empty;
+    },
+    async daily(uid:string,date:string){
+      const snapshot=await getDocsFromServer(collection(db,"users",uid,"tickets",date,"items"));
+      const rows:Record<string,DocumentData[]>={};
+      for(const entry of snapshot.docs){
+        const {kind,id,data}=entry.data();
+        (rows[kind]??=[]).push({...data,id});
+      }
+      return rows;
+    },
+    watchOrder(id:string,next:(rows:DocumentData[])=>void,error:(e:Error)=>void){
+      return onSnapshot(doc(db,"mobileOrders",id),s=>next(s.exists()?[{...s.data(),id}]:[]),error);
+    },
+    watchAhead(fid:string,sequence:number,next:(rows:DocumentData[])=>void,error:(e:Error)=>void){
+      return onSnapshot(query(collection(db,"facilities",fid,"queuePositions"),where("sequence","<",sequence)),
+        s=>next(s.docs.map(d=>d.data())),error);
+    },
     groups:accountGroups(db),
     async refresh(group: RecordSet, filters: readonly FieldFilter[]) {
       const facility = filters.find(f=>f.field==="facilityId");
