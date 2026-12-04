@@ -1,0 +1,7 @@
+.p-notices__live{position:fixed;z-index:1000;bottom:max(1rem,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);width:min(calc(100% - 2rem),32rem);pointer-events:none}
+.p-notices__snack{pointer-events:auto;background:#2b2b2b;color:white;padding:1rem;border-radius:4px;animation:notice-enter .22s ease-out}
+.p-notices__snack button{color:inherit;background:transparent;border:0;text-decoration:underline;min-height:48px;padding:.5em 1em}
+.p-notices__dialog{width:min(90vw,30rem);max-height:75dvh;overflow:auto}
+.p-notices__dialog article{padding-block:.75rem}
+@keyframes notice-enter{from{transform:translateY(100%);opacity:0}to{transform:translateY(0);opacity:1}}
+@media(prefers-reduced-motion:reduce){.p-notices__snack{animation:none}}

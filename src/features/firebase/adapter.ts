@@ -15,7 +15,7 @@ import {
   collection,
   doc,
   getFirestore,
-  getDocsFromServer, limit,
+  getDocFromServer, getDocsFromServer, limit,
   onSnapshot,
   query,
   where,
@@ -147,6 +147,16 @@ export function createFirebaseAdapter(config: FirebaseOptions) {
         (rows[kind]??=[]).push({...data,id});
       }
       return rows;
+    },
+    watchReady(uid:string,date:string,next:(rows:DocumentData[])=>void,error:(e:Error)=>void){
+      const items=collection(db,"users",uid,"tickets",date,"items");
+      return onSnapshot(query(items,where("data.status","==","ready")), {includeMetadataChanges:true},snap=>{
+        if(!snap.metadata.fromCache)next(snap.docs.filter(d=>d.get("kind")==="mobileOrders").map(d=>({...d.get("data"),id:d.get("id")})));
+      },error);
+    },
+    async noticePlan(uid:string,date:string,kind:string,id:string){
+      const item=await getDocFromServer(doc(db,"users",uid,"tickets",date,"items",kind+"_"+id));
+      return item.exists()?{...item.get("data"),id}:undefined;
     },
     watchOrder(id:string,next:(rows:DocumentData[])=>void,error:(e:Error)=>void){
       return onSnapshot(doc(db,"mobileOrders",id),s=>next(s.exists()?[{...s.data(),id}]:[]),error);

@@ -1,3 +1,4 @@
+import {GuestNotifications} from "../components/GuestNotifications";
 import { AccountGroups } from "./AccountGroups";
 import type { Membership } from "../features/groups/accounts";
 import { arrivalRestriction } from "../../backend/functions/arrival-window.ts";
@@ -484,6 +485,14 @@ function LiveSession({ adapter, user }: { adapter: Adapter; user: User }) {
 }
 function Guest({adapter,today,clock,run,userName,userId}:{adapter:Adapter;today:string;clock:string;run:Run;userName:string;userId:string}){
   const [rows,setRows]=useState<Rows>({});
+  const [noticePlans,setNoticePlans]=useState<Rows>({});
+  const noticeRevision=useRef(0);
+  async function dailyPlans(){
+    const rev=++noticeRevision.current;
+    const plans=await adapter.daily(userId,today);
+    if(rev===noticeRevision.current)setNoticePlans(plans);
+    return plans;
+  }
   const [memberships,setMemberships]=useState<Membership[]>([]);
   const [loadError,setLoadError]=useState("");
   const revision=useRef(0);
@@ -507,10 +516,10 @@ function Guest({adapter,today,clock,run,userName,userId}:{adapter:Adapter;today:
     const write=(patch:Rows)=>{if(token===revision.current)setRows(prev=>({...prev,...patch}));};
     setLoadError("");setLoading(true);
     try{
-      if(view==="メインページ"){write({lotteryTickets:[],firstComeTickets:[],mobileOrders:[],...await adapter.daily(userId,today)});return;}
+      if(view==="メインページ"){write({lotteryTickets:[],firstComeTickets:[],mobileOrders:[],...await dailyPlans()});return;}
       if(view==="注文履歴"){write({mobileOrders:await adapter.refresh("mobileOrders",[{field:"userId",value:userId}])});return;}
       if(view==="同行グループ" || (service && !orderFlow && stage==="ticket")){
-        const own=await adapter.daily(userId,today);
+        const own=await dailyPlans();
         const patch:Rows={firstComeTickets:own.firstComeTickets??[],lotteryTickets:own.lotteryTickets??[]};
         const groups=chosenGroup?[chosenGroup]:[];
         for(const kind of ["lotteryApplications","lotteryTickets","firstComeTickets"] as const){
@@ -832,6 +841,7 @@ function Guest({adapter,today,clock,run,userName,userId}:{adapter:Adapter;today:
         <Button onClick={() => setView("メインページ")}>メインページへ</Button>
       )}
       <h1>{view}</h1>
+      <GuestNotifications key={userId+today} uid={userId} date={today} plans={noticePlans} adapter={adapter} openOrder={id=>{setDetailOrder(id);setView("注文詳細");}}/>
       {loading && <p role="status">読み込み中…</p>}
       {loadError && <p role="alert">{loadError} <Button onClick={()=>void load().catch(()=>{})}>再読み込み</Button></p>}
       {view==="メインページ" && <Button onClick={()=>setView("同行グループ")}>同行グループのチケット・設定</Button>}
@@ -939,6 +949,7 @@ function Guest({adapter,today,clock,run,userName,userId}:{adapter:Adapter;today:
                 expectedTime: slot.time,
               },
             );
+            void dailyPlans().catch(e=>setLoadError(textError(e)));
             return result.ids as string[];
           }}
           submitLottery={async (ids, fid, slot) => {
@@ -949,6 +960,7 @@ function Guest({adapter,today,clock,run,userName,userId}:{adapter:Adapter;today:
               slotId: slot.id,
               expectedSession: slot.time,
             });
+            if(r.won)void dailyPlans().catch(e=>setLoadError(textError(e)));
             return (r.ticketIds as (string | null)[]).map((code) => ({
               message: r.won
                 ? "当選しました。"
@@ -1069,6 +1081,7 @@ function Guest({adapter,today,clock,run,userName,userId}:{adapter:Adapter;today:
                   })),
                 })
                   .then((result) => {
+                    void dailyPlans().catch(e=>setLoadError(textError(e)));
                     setStep(7);
                     setDetailOrder(editing || String(result.id));
                     setView("注文詳細");
