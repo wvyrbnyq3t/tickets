@@ -1,0 +1,45 @@
+import { increment, serverTimestamp } from "firebase/firestore";
+import { requireValue } from "../shared/validation.mjs";
+import { arrivalRestriction } from "../../../../backend/functions/arrival-window.mjs";
+// 到着・調理・受け渡しと受付枠を更新する。
+export async function changeOrderStatus({
+  p,
+  action,
+  tx,
+  get,
+  ref,
+  today,
+  clock,
+}) {
+  const r = ref("mobileOrders", p.id),
+    o = await get(r);
+  const position = ref("queuePositions", r.id);
+  if (action === "cancelOrder") {
+    requireValue(o.status === "reserved", "来店待ちの注文を選択してください。");
+    tx.update(ref("mobileOrderTimeSlots", o.slotId), {
+      reserved: increment(-o.people),
+      lastCanceledOrder: r.id,
+    });
+    tx.update(r, { status: "canceled", canceledAt: serverTimestamp() });
+  } else if (action === "arriveOrder") {
+    // 店舗ごとの通番を採番し、到着とキュー追加を一緒に確定する。
+    requireValue(o.status === "reserved", "すでに到着済みです。");
+    const restriction = arrivalRestriction(o.date, o.start, today, clock);
+    requireValue(!restriction, restriction);
+    const counter = ref("queueCounters", o.facilityId);
+    const sequence = ((await tx.get(counter)).data()?.sequence ?? 0) + 1;
+    tx.set(counter, { sequence, orderId: r.id });
+    tx.set(position, { facilityId: o.facilityId, sequence });
+    tx.update(r, {
+      status: "arrived",
+      arrivedAt: serverTimestamp(),
+      queueSequence: sequence,
+    });
+  } else if (action === "readyOrder") {
+    tx.delete(position);
+    tx.update(r, { status: "ready", readyAt: serverTimestamp() });
+  } else {
+    tx.update(r, { status: "completed", completedAt: serverTimestamp() });
+  }
+  return {};
+}

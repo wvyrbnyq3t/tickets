@@ -1,0 +1,233 @@
+#ticket-app .p-demo__badge {
+  font-size: 11px;
+  background: #f0f1f2;
+  color: #60666b;
+  padding: 4px 8px;
+  border-radius: 3px;
+  letter-spacing: 0.04em;
+  font-weight: 700;
+}
+#ticket-app .p-demo__role {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+#ticket-app .p-demo__role label {
+  font-size: 12px;
+  color: var(--muted);
+}
+#ticket-app .p-demo__role select {
+  min-height: 35px;
+  width: auto;
+  max-width: 200px;
+}
+#ticket-app .p-dashboard__metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 24px;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 25px;
+}
+#ticket-app .p-dashboard__metric-label {
+  font-size: 12px;
+  color: var(--muted);
+  margin-bottom: 8px;
+}
+#ticket-app .p-dashboard__metric-value {
+  font-size: 29px;
+  font-weight: 750;
+  letter-spacing: -0.05em;
+  font-variant-numeric: tabular-nums;
+}
+#ticket-app .p-dashboard__metric-unit {
+  font-size: 12px;
+  font-weight: 500;
+  margin-left: 4px;
+  letter-spacing: 0;
+  color: var(--muted);
+}
+#ticket-app .p-scanner {
+  max-width: 620px;
+}
+#ticket-app .p-demo__clock {
+  padding: 9px 25px;
+  background: #f8f9f9;
+  border-bottom: 1px solid #ebedef;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: var(--muted);
+}
+#ticket-app .p-demo__clock input {
+  width: 100px;
+  min-height: 30px;
+  padding: 4px 7px;
+  background: #fff;
+  font-size: 12px;
+}
+#ticket-app .p-demo__clock .c-button {
+  min-height: 29px;
+}
+@media (max-width: 760px) {
+  #ticket-app .p-demo__role label {
+    display: none;
+  }
+  #ticket-app .p-demo__role select {
+    max-width: 126px;
+    font-size: 12px;
+  }
+  #ticket-app .p-demo__clock {
+    padding: 9px 15px;
+  }
+  #ticket-app .p-dashboard__metrics {
+    gap: 10px;
+  }
+  #ticket-app .p-dashboard__metric-value {
+    font-size: 23px;
+  }
+  #ticket-app .p-dashboard__metric-label {
+    font-size: 11px;
+  }
+}
+@media (max-width: 440px) {
+  #ticket-app .p-demo__badge {
+    display: none;
+  }
+  #ticket-app .p-dashboard__metrics {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  #ticket-app .p-dashboard__metrics > div:last-child {
+    grid-column: span 2;
+  }
+}
+#ticket-app .p-demo__reset {
+  background: none;
+  border: 0;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  padding: 10px 0;
+  color: #505861;
+}
+#ticket-app .p-facility-picker {
+  max-width: 340px;
+  margin-bottom: 20px;
+}
+#ticket-app .p-dashboard__metric-value {
+  font-size: clamp(30px, 3.2vw, 46px);
+  line-height: 1.1;
+}
+#ticket-app .p-dashboard__metrics {
+  padding: 10px 0 30px;
+}
+#ticket-app .p-dashboard__metric-label {
+  font-size: 14px;
+}
+#ticket-app .p-demo__clock strong {
+  font-weight: 550;
+}
+#ticket-app .p-demo__clock input {
+  width: 108px;
+}
+@media (max-width: 760px) {
+  #ticket-app .p-demo__role label,
+  #ticket-app .p-demo__badge {
+    display: none;
+  }
+  #ticket-app .p-demo__reset {
+    font-size: 12px;
+    padding: 5px 0;
+  }
+  #ticket-app .p-demo__clock {
+    padding: 8px 16px;
+    gap: 4px;
+    flex-wrap: wrap;
+  }
+  #ticket-app .p-dashboard__metrics {
+    gap: 10px;
+  }
+  #ticket-app .p-dashboard__metric-label {
+    font-size: 12px;
+  }
+}
+#ticket-app .p-order-hours details {
+  border-bottom: 1px solid var(--line);
+}
+#ticket-app .p-order-hours summary {
+  cursor: pointer;
+  min-height: 48px;
+  padding: 12px 4px;
+  font-size: 1rem;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+#ticket-app .p-order-hours summary span {
+  float: right;
+  font-size: 0.875rem;
+  color: #60666c;
+  font-weight: 400;
+}
+#ticket-app .p-order-hours .p-order__option {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  cursor: pointer;
+  min-height: 44px;
+  padding: 8px;
+}
+#ticket-app .p-order-hours .p-order__option input {
+  width: 18px;
+  min-height: 18px;
+}
+#ticket-app .p-order-hours .p-order__option small {
+  display: block;
+}
+#ticket-app .p-facility-groups > section {
+  margin: 24px 0 32px;
+}
+#ticket-app .p-facility-groups > section > h2 {
+  font-size: 1.1rem;
+  margin: 0 0 12px;
+}
+#ticket-app .p-facility-groups > section > p {
+  color: #596069;
+}
+#ticket-app .p-ticket-flow .p-ticket-flow__choice {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: left;
+  width: 100%;
+  background: white;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  padding: 15px 4px;
+  gap: 5px;
+  color: var(--ink);
+  white-space: normal;
+}
+#ticket-app .p-ticket-flow .p-ticket-flow__choice span {
+  font-size: 0.875rem;
+  color: #565e63;
+}
+#ticket-app .p-ticket-flow .p-ticket-flow__choice:disabled {
+  opacity: 0.75;
+}
+#ticket-app .p-ticket-flow__summary dt {
+  font-size: 0.875rem;
+  color: #596069;
+}
+#ticket-app .p-ticket-flow__summary dd {
+  margin: 3px 0 14px;
+  font-weight: 650;
+}
+#ticket-app .p-ticket-history {
+  margin-top: 30px;
+}
+#ticket-app .p-ticket-history summary {
+  cursor: pointer;
+  padding: 12px 0;
+}

@@ -1,0 +1,99 @@
+.p-admin .l-assignment-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  gap: 1.5rem;
+  margin-top: 1.25rem;
+}
+.p-admin .p-assignment h3 {
+  font-size: 0.9rem;
+  margin: 0 0 0.5rem;
+}
+.p-admin .p-assignment .l-inline-form {
+  margin-top: 0.65rem;
+}
+.p-admin .p-assignment .l-inline-form select {
+  max-width: 15rem;
+}
+.p-admin .p-admin__editor {
+  padding: 0.9rem 0;
+  border-bottom: 1px solid #e5e7e9;
+}
+.p-admin .p-admin__editor summary {
+  cursor: pointer;
+  font-weight: 600;
+  padding: 0.4rem 0;
+}
+.p-admin .p-admin__editor form {
+  margin: 1rem 0;
+}
+.p-admin .p-dashboard__sale-progress {
+  min-width: 6rem;
+  max-width: 11rem;
+  font-variant-numeric: tabular-nums;
+}
+.p-admin .p-dashboard__sale-progress .c-progress {
+  margin-top: 0.35rem;
+}
+.p-admin__navigation {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+}
+.p-admin__navigation [aria-current] {
+  border-color: currentColor;
+  font-weight: 700;
+}
+@media (max-width: 620px) {
+  #ticket-app .p-admin .c-records,
+  #ticket-app .p-admin .c-records tbody,
+  #ticket-app .p-admin .c-records tr {
+    display: block;
+    width: 100%;
+    min-width: 0;
+  }
+  #ticket-app .p-admin .c-records thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  #ticket-app .p-admin .c-records tr {
+    padding: 0.65rem 0;
+    border-bottom: 1px solid #ddd;
+  }
+  #ticket-app .p-admin .c-records td {
+    display: grid;
+    grid-template-columns: minmax(6rem, 33%) minmax(0, 1fr);
+    align-items: start;
+    white-space: normal;
+    gap: 0.5rem;
+    border: 0;
+    padding: 0.35rem 0;
+    overflow-wrap: anywhere;
+  }
+  #ticket-app .p-admin .c-records td::before {
+    content: attr(data-label);
+    color: #565c61;
+    font-size: 0.83rem;
+  }
+  #ticket-app .p-admin .c-records td .c-badge {
+    justify-self: start;
+  }
+  #ticket-app .p-admin .l-inline-form {
+    flex-wrap: wrap;
+  }
+  #ticket-app .p-admin .c-info-row {
+    flex-wrap: wrap;
+  }
+}
+
+#ticket-app .c-facility-row {
+  display:flex; align-items:center; justify-content:space-between; gap:16px;
+  width:100%; padding:16px 8px; text-align:left; color:inherit;
+  border:0; border-bottom:1px solid var(--line); background:white;
+}
+.c-facility-row small { display:block; }
+#ticket-app .c-facility-row:hover { background:#f5f5f5; }

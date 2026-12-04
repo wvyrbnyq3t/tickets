@@ -1,0 +1,128 @@
+#ticket-app {
+  font-family:
+    Inter,
+    -apple-system,
+    BlinkMacSystemFont,
+    "Hiragino Kaku Gothic ProN",
+    "Noto Sans JP",
+    sans-serif;
+  color: #24272b;
+  background: #fbfbfa;
+  font-size: 14px;
+  line-height: 1.6;
+  --ink: #25282d;
+  --muted: #747a82;
+  --line: #e4e6e8;
+  --soft: #f4f5f5;
+  --accent: #353b42;
+  --ok: #216b4a;
+  --bad: #a53935;
+}
+#ticket-app * {
+  box-sizing: border-box;
+}
+#ticket-app button,
+#ticket-app input,
+#ticket-app select,
+#ticket-app textarea {
+  font: inherit;
+}
+#ticket-app button {
+  cursor: pointer;
+}
+#ticket-app button:disabled {
+  opacity: 0.38;
+  cursor: not-allowed;
+}
+#ticket-app button:focus-visible,
+#ticket-app select:focus-visible,
+#ticket-app input:focus-visible,
+#ticket-app textarea:focus-visible {
+  outline: 2px solid #728fae;
+  outline-offset: 2px;
+}
+#ticket-app h2 {
+  font-size: 16px;
+  letter-spacing: -0.02em;
+  font-weight: 750;
+  margin: 0;
+}
+#ticket-app h3 {
+  font-size: 14px;
+  margin: 0;
+  font-weight: 700;
+}
+#ticket-app table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  min-width: 520px;
+}
+#ticket-app th {
+  background: #fafafa;
+  color: #7a8086;
+  font-size: 11px;
+  font-weight: 650;
+  padding: 12px 10px;
+  border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+}
+#ticket-app td {
+  padding: 13px 10px;
+  border-bottom: 1px solid #eceeef;
+  font-size: 13px;
+  vertical-align: middle;
+}
+#ticket-app td:first-child,
+#ticket-app th:first-child {
+  padding-left: 0;
+}
+#ticket-app td:last-child,
+#ticket-app th:last-child {
+  padding-right: 0;
+}
+#ticket-app input,
+#ticket-app select,
+#ticket-app textarea {
+  width: 100%;
+  border: 1px solid #d9dde0;
+  border-radius: 3px;
+  background: #fff;
+  color: #343b41;
+  padding: 9px 10px;
+  min-height: 37px;
+  outline: none;
+}
+#ticket-app textarea {
+  min-height: 78px;
+  resize: vertical;
+}
+html {
+  background: #fff;
+  color-scheme: light;
+}
+body {
+  margin: 0;
+}
+#ticket-app nav {
+  margin-bottom: 44px;
+}
+#ticket-app dialog {
+  max-width: min(440px, 90vw);
+  border: 1px solid #bebfc1;
+  padding: 26px;
+  color: var(--ink);
+}
+dialog::backdrop {
+  background: #23262a55;
+}
+#ticket-app input[type="checkbox"] {
+  width: 20px;
+  height: 20px;
+  min-height: 0;
+  accent-color: #343b42;
+}
+#ticket-app :focus-visible {
+  outline: 2px solid #44596a;
+  outline-offset: 2px;
+}

@@ -1,0 +1,11 @@
+export function defaultSaleStart(date) {
+  const [year, month, day] = date.split("-").map(Number);
+  const previousEnd = new Date(Date.UTC(year, month - 1, 0));
+  previousEnd.setUTCDate(Math.min(day, previousEnd.getUTCDate()));
+  return previousEnd.toISOString().slice(0, 10) + "T09:00";
+}
+
+export function saleStatus(sale, nowJst) {
+  return sale.status === "preOpen" && sale.scheduled && nowJst >= sale.startsAt
+    ? "open" : sale.status;
+}

@@ -1,0 +1,52 @@
+#ticket-app button {
+  box-sizing: border-box;
+  min-height: 48px;
+  padding: 1em 2em;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+#ticket-app :is(.c-calendar__day, .c-calendar__nav, .c-mobile-nav button, .c-quantity-stepper button) {
+  padding-inline: 0;
+}
+#ticket-app .c-mobile-nav button { padding-block: .5em; min-height: 56px; }
+#ticket-app .c-quantity-stepper { grid-template-columns: 48px minmax(3ch, auto) 48px; }
+#ticket-app .c-quantity-stepper button { width: 48px; height: 48px; padding: 0; }
+#ticket-app .p-visitor-counter__tap { padding: 0; min-height: 200px; }
+#ticket-app .p-visitor-counter__actions { grid-template-columns: auto minmax(0,1fr); }
+#ticket-app .p-plan-detail__actions { flex-wrap: wrap; }
+#ticket-app .c-button[data-size="sm"] {font-size:.875em;padding:.5em 2em}
+#ticket-app .c-button[data-size="lg"] {font-size:1.125em}
+#ticket-app .c-menu-trigger {display:grid;place-items:center;padding:0;width:48px;border:0;background:white}
+.l-header-menu {position:fixed;top:max(4px,env(safe-area-inset-top));left:max(8px,env(safe-area-inset-left));z-index:10}
+#ticket-app .l-app:has(> .l-header-menu) {padding-top:calc(52px + env(safe-area-inset-top));box-sizing:border-box}
+.p-header-menu__heading {display:flex;justify-content:space-between;align-items:center;gap:16px}
+#ticket-app .p-header-menu .l-header {position:static;display:grid;height:auto;gap:12px;padding:12px 0}
+#ticket-app .p-plan-group {background:white;box-shadow:0 0 1px rgba(0, 0, 0, 0.2);padding:16px;border:0;margin-block:12px}
+#ticket-app .p-plan-group__link {padding:4px 0 12px}
+.p-cooking-art {display:block;width:112px;height:auto;margin:1em auto;color:#424242}
+@media(prefers-reduced-motion:no-preference){
+ .p-cooking-art__steam {animation:cooking-vapour 1.8s ease-in-out infinite}
+ .p-cooking-art__pan {transform-origin:78px 44px;animation:cooking-toss 1.8s ease-in-out infinite}
+ @keyframes cooking-vapour {0%,100%{opacity:.25;transform:translateY(2px)}55%{opacity:1;transform:translateY(-3px)}}
+ @keyframes cooking-toss {0%,55%,100%{transform:rotate(0)}72%{transform:rotate(5deg)}85%{transform:rotate(-2deg)}}
+}
+
+#ticket-app dialog.p-header-menu {
+  position: fixed;
+  inset: 0 auto 0 0;
+  margin: 0;
+  box-sizing: border-box;
+  width: min(88vw, 24rem);
+  max-width: 100%;
+  height: 100vh;
+  height: 100dvh;
+  max-height: none;
+  padding: max(16px, env(safe-area-inset-top)) 16px max(24px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+  border: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .p-header-menu[open] { animation: header-menu-enter 220ms ease-out; }
+  @keyframes header-menu-enter { from { transform: translateX(-100%); } to { transform: translateX(0); } }
+}

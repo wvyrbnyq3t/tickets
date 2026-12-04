@@ -1,0 +1,201 @@
+#ticket-app .l-app--handheld {
+  --reading-width: 40rem;
+  overflow: visible;
+}
+#ticket-app .l-app--handheld .l-workspace {
+  display: block;
+  min-height: 0;
+}
+#ticket-app .l-app--handheld .l-main {
+  width: 100%;
+  max-width: var(--reading-width);
+  margin: 0 auto;
+  padding: 24px max(16px, env(safe-area-inset-right))
+    calc(92px + env(safe-area-inset-bottom))
+    max(16px, env(safe-area-inset-left));
+  font-size: 1rem;
+}
+#ticket-app .l-app--handheld .l-header {
+  min-height: 58px;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 10px max(16px, calc((100% - var(--reading-width)) / 2 + 16px));
+}
+#ticket-app .l-app--handheld .p-demo__badge {
+  display: none;
+}
+#ticket-app .l-app--handheld .p-demo__settings {
+  max-width: var(--reading-width);
+  margin: auto;
+  border-bottom: 1px solid var(--line);
+}
+#ticket-app .l-app--handheld .p-demo__settings summary {
+  padding: 12px 16px;
+  min-height: 44px;
+  cursor: pointer;
+  color: #52585d;
+}
+#ticket-app .l-app--handheld .p-demo__settings .p-demo__clock {
+  flex-wrap: wrap;
+  gap: 10px;
+  justify-content: flex-start;
+  padding: 12px 16px;
+}
+#ticket-app .l-app--handheld .c-mobile-nav {
+  position: fixed;
+  z-index: 5;
+  bottom: 0;
+  inset-inline: 0;
+  display: flex;
+  align-items: stretch;
+  justify-content: center;
+  max-width: var(--reading-width);
+  margin: 0 auto;
+  background: white;
+  border-top: 1px solid var(--line);
+  padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom)
+    env(safe-area-inset-left);
+}
+#ticket-app .l-app--handheld .c-mobile-nav button {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 56px;
+  border: 0;
+  border-top: 3px solid transparent;
+  border-radius: 0;
+  background: white;
+  color: #51585e;
+  font-size: 0.875rem;
+  white-space: normal;
+  line-height: 1.3;
+  padding: 7px 2px;
+  overflow-wrap: anywhere;
+}
+#ticket-app .l-app--handheld .c-mobile-nav button[aria-current="page"] {
+  color: #222;
+  border-top-color: currentColor;
+  font-weight: 750;
+}
+#ticket-app
+  .l-app--handheld
+  :is(button, select, input:not([type="radio"]):not([type="checkbox"])) {
+  min-height: 44px;
+}
+#ticket-app .l-app--handheld :is(select, textarea, input) {
+  font-size: 1rem;
+}
+#ticket-app .l-app--handheld .l-main :is(h1, .c-page-header__title) {
+  text-align: center;
+  font-size: 1.6rem;
+}
+#ticket-app .l-app--handheld .p-ticket-flow .l-form-actions > * {
+  flex: 1;
+}
+#ticket-app .l-app--handheld .p-order__actions {
+  display: flex;
+  flex-wrap: wrap;
+}
+#ticket-app .l-app--handheld .p-order__actions button {
+  flex: 1;
+}
+#ticket-app .l-app--handheld .p-tickets__header {
+  margin-bottom: 1.5rem;
+}
+#ticket-app
+  .l-app--handheld
+  :is(.p-tickets__card, .p-tickets__sale, .p-order__row) {
+  overflow-wrap: anywhere;
+}
+#ticket-app .l-app--handheld video {
+  max-width: 100%;
+  height: auto;
+}
+#ticket-app .l-app--handheld .p-facility-picker {
+  max-width: none;
+}
+#ticket-app .l-app--operations .l-main {
+  max-width: 1440px;
+}
+#ticket-app .l-app--operations .p-order {
+  max-width: none;
+}
+#ticket-app .l-app--operations .l-order-worklists {
+  display: grid;
+  gap: 1.5rem;
+}
+@media (min-width: 1000px) {
+  #ticket-app .l-app--operations .l-order-worklists {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
+  #ticket-app .l-app--operations .l-order-worklists > section + section {
+    border-left: 1px solid var(--line);
+    padding-left: 1.5rem;
+  }
+}
+#ticket-app .l-app--operations {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  height: 100dvh;
+  min-height: 0;
+}
+
+#ticket-app .l-app--operations > :is(.l-header, .p-demo__clock) {
+  flex: none;
+}
+
+#ticket-app .l-app--operations .l-workspace {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr);
+}
+
+#ticket-app .l-app--operations .l-workspace:not(:has(.l-sidebar)) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+#ticket-app .l-app--operations :is(.l-main, .l-sidebar) {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+}
+
+@media (max-width: 699px) {
+  #ticket-app .l-app--operations .l-workspace:has(.l-sidebar) {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+
+  #ticket-app .l-app--operations .l-sidebar {
+    max-height: 28dvh;
+  }
+}
+
+@media (min-width: 700px) and (max-width: 999px) {
+  #ticket-app .l-app--operations .l-workspace:has(.l-sidebar) {
+    grid-template-columns: 180px minmax(0, 1fr);
+  }
+
+  #ticket-app .l-app--operations .l-sidebar {
+    display: flex;
+    flex-direction: column;
+    border-right: 1px solid var(--line);
+    padding: 16px 8px;
+  }
+
+  #ticket-app .l-app--operations .l-sidebar nav {
+    display: grid;
+  }
+  #ticket-app .l-app--operations .l-main {
+    padding: 26px 24px 40px;
+  }
+  #ticket-app
+    .l-app--operations
+    .l-main
+    :is(button, input:not([type="checkbox"]), select) {
+    min-height: 44px;
+  }
+}
