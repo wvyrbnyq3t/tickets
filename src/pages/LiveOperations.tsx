@@ -1,25 +1,32 @@
-import {AccountGroups} from "./AccountGroups";
-import type {Membership} from "../features/groups/accounts";
-import {arrivalRestriction} from "../../backend/functions/arrival-window.ts";
-import {Button} from "../components/Button";
-import {HeaderMenu} from "../components/HeaderMenu";
-import {CartContents,CookingIndicator} from "../components/orders/CartContents";
-import {VisitorCounter} from "./VisitorCounter";
+import { AccountGroups } from "./AccountGroups";
+import type { Membership } from "../features/groups/accounts";
+import { arrivalRestriction } from "../../backend/functions/arrival-window.ts";
+import { Button } from "../components/Button";
+import { HeaderMenu } from "../components/HeaderMenu";
+import {
+  CartContents,
+  CookingIndicator,
+} from "../components/orders/CartContents";
+import { VisitorCounter } from "./VisitorCounter";
 import { beginAction } from "../features/actionFeedback";
-import {FacilityPicker} from "../components/FacilityPicker";
-import {GuestPlans,type Plan} from "./GuestPlans";
-import {RefreshData} from "../context/RefreshData";
-import {PullToRefresh} from "../components/PullToRefresh";
-import {kindLabels,kindOf,timedDefaults} from "../../backend/functions/facility-types.ts";
-import {TimedSettings} from "./admin/TimedSettings";
-import {SalesCalendar} from "../components/admin/SalesCalendar";
-import {CapacityInput} from "../components/CapacityInput";
-import {saleStatus} from "../../backend/functions/sale-schedule.ts";
-import {MenuManager} from "./orders/MenuManager";
-import {onSale} from "../../backend/functions/menu-options.ts";
-import {ProductMenu} from "./orders/ProductMenu";
-import {menuOptions,type Menu} from "../features/orders/model";
-import {optionKey} from "../../backend/functions/menu-options.ts";
+import { FacilityPicker } from "../components/FacilityPicker";
+import { GuestPlans, type Plan } from "./GuestPlans";
+import { RefreshData } from "../context/RefreshData";
+import { PullToRefresh } from "../components/PullToRefresh";
+import {
+  kindLabels,
+  kindOf,
+  timedDefaults,
+} from "../../backend/functions/facility-types.ts";
+import { TimedSettings } from "./admin/TimedSettings";
+import { SalesCalendar } from "../components/admin/SalesCalendar";
+import { CapacityInput } from "../components/CapacityInput";
+import { saleStatus } from "../../backend/functions/sale-schedule.ts";
+import { MenuManager } from "./orders/MenuManager";
+import { onSale } from "../../backend/functions/menu-options.ts";
+import { ProductMenu } from "./orders/ProductMenu";
+import { menuOptions, type Menu } from "../features/orders/model";
+import { optionKey } from "../../backend/functions/menu-options.ts";
 import { TicketRail } from "../components/tickets/TicketRail";
 import { useLocation, useNavigate } from "react-router-dom";
 import { MobileNavigation } from "../components/MobileNavigation";
@@ -35,7 +42,10 @@ import {
 } from "react";
 import type { DocumentData } from "firebase/firestore";
 import type { User } from "firebase/auth";
-import { createFirebaseAdapter, type EntryAction } from "../features/firebase/adapter";
+import {
+  createFirebaseAdapter,
+  type EntryAction,
+} from "../features/firebase/adapter";
 
 type Adapter = ReturnType<typeof createFirebaseAdapter>;
 type Row = DocumentData;
@@ -66,12 +76,26 @@ const states = {
   preOpen: "販売前",
   paused: "一時停止",
 };
-import {firebaseConfig as config} from "../libs/firebase/config";
+import { firebaseConfig as config } from "../libs/firebase/config";
 const yen = (n: number) => n.toLocaleString("ja-JP") + "円";
 const textError = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 function CartRows({ items }: { items: Row[] }) {
-  return <CartContents lines={items.map(i=>({id:optionKey(i.menuId,i.drinkId),productId:i.menuId,drinkId:i.drinkId,name:i.name,productName:i.productName,drinkName:i.drinkName,quantity:i.quantity,price:i.unitPrice,description:""}))}/>;
+  return (
+    <CartContents
+      lines={items.map((i) => ({
+        id: optionKey(i.menuId, i.drinkId),
+        productId: i.menuId,
+        drinkId: i.drinkId,
+        name: i.name,
+        productName: i.productName,
+        drinkName: i.drinkName,
+        quantity: i.quantity,
+        price: i.unitPrice,
+        description: "",
+      }))}
+    />
+  );
 }
 const publicGroups = [
   "facilities",
@@ -162,10 +186,19 @@ function LiveSession({ adapter, user }: { adapter: Adapter; user: User }) {
   useEffect(() => {
     let active = true;
     let unsubscribe: (() => void) | undefined;
-    adapter.ensureProfile(user).then(() => {
-      if (active) unsubscribe = adapter.subscribeProfile(user.uid, setProfile, error);
-    }).catch(e => { if (active) error(e); });
-    return () => { active = false; unsubscribe?.(); };
+    adapter
+      .ensureProfile(user)
+      .then(() => {
+        if (active)
+          unsubscribe = adapter.subscribeProfile(user.uid, setProfile, error);
+      })
+      .catch((e) => {
+        if (active) error(e);
+      });
+    return () => {
+      active = false;
+      unsubscribe?.();
+    };
   }, [adapter, user]);
   useEffect(() => {
     const stops = publicGroups.map((g) =>
@@ -189,43 +222,85 @@ function LiveSession({ adapter, user }: { adapter: Adapter; user: User }) {
   }, [facilityKeys, user.uid, adapter]);
   const admin = profile?.role === "admin",
     guest = profile?.role === "guest",
-    operator =
-      profile?.role === "cast";
-  const [memberships,setMemberships]=useState<Membership[]>([]);
-  useEffect(()=>guest ? adapter.groups.watchMine(user.uid,setMemberships,error) : undefined,[adapter,guest,user.uid]);
-  const [groupRows,setGroupRows]=useState<Record<string,Rows>>({});
-  useEffect(()=>{
-    let live=true;
-    const stops=memberships.flatMap(m=>(["lotteryApplications","lotteryTickets","firstComeTickets"] as const).map(g=>
-      adapter.subscribe(g,[{field:"groupId",value:m.groupId}],list=>{
-        if(live)setGroupRows(prev=>({...prev,[m.groupId]:{...prev[m.groupId],[g]:list}}));
-      },error)));
-    return ()=>{live=false;stops.forEach(stop=>stop())};
-  },[adapter,memberships]);
-  const guestRows={...rows};
-  for(const key of ["lotteryApplications","lotteryTickets","firstComeTickets"]){
-    const all=[...(rows[key]??[]),...memberships.flatMap(m=>groupRows[m.groupId]?.[key]??[])];
-    guestRows[key]=Array.from(new Map(all.map(r=>[r.id,r])).values());
+    operator = profile?.role === "cast";
+  const [memberships, setMemberships] = useState<Membership[]>([]);
+  useEffect(
+    () =>
+      guest
+        ? adapter.groups.watchMine(user.uid, setMemberships, error)
+        : undefined,
+    [adapter, guest, user.uid],
+  );
+  const [groupRows, setGroupRows] = useState<Record<string, Rows>>({});
+  useEffect(() => {
+    let live = true;
+    const stops = memberships.flatMap((m) =>
+      (
+        ["lotteryApplications", "lotteryTickets", "firstComeTickets"] as const
+      ).map((g) =>
+        adapter.subscribe(
+          g,
+          [{ field: "groupId", value: m.groupId }],
+          (list) => {
+            if (live)
+              setGroupRows((prev) => ({
+                ...prev,
+                [m.groupId]: { ...prev[m.groupId], [g]: list },
+              }));
+          },
+          error,
+        ),
+      ),
+    );
+    return () => {
+      live = false;
+      stops.forEach((stop) => stop());
+    };
+  }, [adapter, memberships]);
+  const guestRows = { ...rows };
+  for (const key of [
+    "lotteryApplications",
+    "lotteryTickets",
+    "firstComeTickets",
+  ]) {
+    const all = [
+      ...(rows[key] ?? []),
+      ...memberships.flatMap((m) => groupRows[m.groupId]?.[key] ?? []),
+    ];
+    guestRows[key] = Array.from(new Map(all.map((r) => [r.id, r])).values());
   }
   const facilities = operator ? all.filter((f) => assign[f.id]) : all;
   const [staffPage, setStaffPage] = useState("scan");
   const [adminPage, setAdminPage] = useState("administration");
   const staff = profile?.role === "cast" && profile.facilityManager !== true;
-  useEffect(()=>{if(staff)return adapter.subscribe("visitorGroups",[{field:"userId",value:user.uid}],list=>update("visitorGroups",list),error)},[staff,adapter,user.uid]);
-  const staffView = staffPage==="counter"?"counter":
-    staffPage === "queue" && facilities.some((f) => f.mobileOrder)
-      ? "queue"
-      : "scan";
+  useEffect(() => {
+    if (staff)
+      return adapter.subscribe(
+        "visitorGroups",
+        [{ field: "userId", value: user.uid }],
+        (list) => update("visitorGroups", list),
+        error,
+      );
+  }, [staff, adapter, user.uid]);
+  const staffView =
+    staffPage === "counter"
+      ? "counter"
+      : staffPage === "queue" && facilities.some((f) => f.mobileOrder)
+        ? "queue"
+        : "scan";
   const liveFacilities =
     staff && staffView === "queue"
       ? facilities.filter((f) => f.mobileOrder)
       : facilities;
-  const managerRoute=useLocation().pathname;
-  const navFacility=useNavigate();
-  const manager=profile?.role==="cast" && profile.facilityManager===true;
-  const managerId=managerRoute.startsWith("/facility/")?managerRoute.split("/")[2]:"";
-  const workFacility = manager? liveFacilities.find(f=>f.id===managerId):
-    liveFacilities.find((f) => f.id === scope) ?? liveFacilities[0];
+  const managerRoute = useLocation().pathname;
+  const navFacility = useNavigate();
+  const manager = profile?.role === "cast" && profile.facilityManager === true;
+  const managerId = managerRoute.startsWith("/facility/")
+    ? managerRoute.split("/")[2]
+    : "";
+  const workFacility = manager
+    ? liveFacilities.find((f) => f.id === managerId)
+    : (liveFacilities.find((f) => f.id === scope) ?? liveFacilities[0]);
   const selected = workFacility;
   useEffect(() => {
     if (!profile) return;
@@ -273,15 +348,15 @@ function LiveSession({ adapter, user }: { adapter: Adapter; user: User }) {
       }
     >
       <HeaderMenu key={profile?.role}>
-      <header className="l-header">
-        <strong>ENTRY / operations</strong>
-        <span>
-          {profile && roleNames[profile.role]}　{user.displayName}
-        </span>
-        <Button onClick={() => adapter.signOut().catch(error)}>
-          ログアウト
-        </Button>
-      </header>
+        <header className="l-header">
+          <strong>ENTRY / operations</strong>
+          <span>
+            {profile && roleNames[profile.role]}　{user.displayName}
+          </span>
+          <Button onClick={() => adapter.signOut().catch(error)}>
+            ログアウト
+          </Button>
+        </header>
       </HeaderMenu>
       <div className="l-workspace">
         {admin && (
@@ -323,44 +398,131 @@ function LiveSession({ adapter, user }: { adapter: Adapter; user: User }) {
             {!profile ? (
               <p>利用権限を確認中…</p>
             ) : guest ? (
-              <RefreshData.Provider value={async()=>{
-                const groups=[...publicGroups,...privateGroups] as const;
-                await Promise.all(groups.map(async g=>{
-                  const filters=(publicGroups as readonly string[]).includes(g)?[]:[{field:"userId" as const,value:user.uid}];
-                  update(g,await adapter.refresh(g,filters));
-                }));
-              }}><Guest
-                {...{rows:guestRows,today,clock,run,memberships,adapter}}
-                userName={profile.displayName || "ゲスト"}
-                userId={user.uid}
-              /></RefreshData.Provider>
+              <RefreshData.Provider
+                value={async () => {
+                  const groups = [...publicGroups, ...privateGroups] as const;
+                  await Promise.all(
+                    groups.map(async (g) => {
+                      const filters = (
+                        publicGroups as readonly string[]
+                      ).includes(g)
+                        ? []
+                        : [{ field: "userId" as const, value: user.uid }];
+                      update(g, await adapter.refresh(g, filters));
+                    }),
+                  );
+                }}
+              >
+                <Guest
+                  {...{
+                    rows: guestRows,
+                    today,
+                    clock,
+                    run,
+                    memberships,
+                    adapter,
+                  }}
+                  userName={profile.displayName || "ゲスト"}
+                  userId={user.uid}
+                />
+              </RefreshData.Provider>
             ) : (
               <>
                 {admin && adminPage === "administration" && (
                   <Administration {...{ rows, run }} />
                 )}
-                {admin && adminPage==="facilities" && <><h1>運営施設管理</h1><button className="c-button" onClick={()=>setAdminPage("createFacility")}>施設を追加</button>{liveFacilities.map(f=><button key={f.id} className="c-facility-row" onClick={()=>{setScope(f.id);setAdminPage("facility")}}><span><strong>{f.name}</strong><small>{f.place}</small></span></button>)}</>}
-                {admin && ["facility","createFacility"].includes(adminPage) && <button className="c-button" onClick={()=>setAdminPage("facilities")}>施設一覧に戻る</button>}
-                {admin && adminPage==="createFacility" && <Editor title="施設を新規登録" fields={infoFields()} onSave={async p=>{const r=await run("createFacility",p);setAdminPage("facilities");return r}}/>}
-                {manager && !selected && <FacilityPicker facilities={liveFacilities.map(f=>({id:f.id,name:f.name,place:f.place}))} open={id=>navFacility("/facility/"+id)}/>}
-                {manager && selected && <Button onClick={()=>navFacility("/")}>担当施設を選び直す</Button>}
-                {staff &&
-                  (!staff || staffView === "queue") && (
-                    <label className="c-field p-facility-picker">
-                      担当施設
-                      <select
-                        value={selected?.id ?? ""}
-                        onChange={(e) => setScope(e.target.value)}
+                {admin && adminPage === "facilities" && (
+                  <>
+                    <h1>運営施設管理</h1>
+                    <button
+                      className="c-button"
+                      onClick={() => setAdminPage("createFacility")}
+                    >
+                      施設を追加
+                    </button>
+                    {liveFacilities.map((f) => (
+                      <button
+                        key={f.id}
+                        className="c-facility-row"
+                        onClick={() => {
+                          setScope(f.id);
+                          setAdminPage("facility");
+                        }}
                       >
-                        {liveFacilities.map((f) => (
-                          <option key={f.id} value={f.id}>
-                            {f.name}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
+                        <span>
+                          <strong>{f.name}</strong>
+                          <small>{f.place}</small>
+                        </span>
+                      </button>
+                    ))}
+                  </>
+                )}
+                {admin &&
+                  ["facility", "createFacility"].includes(adminPage) && (
+                    <button
+                      className="c-button"
+                      onClick={() => setAdminPage("facilities")}
+                    >
+                      施設一覧に戻る
+                    </button>
                   )}
-                {staff && staffView==="counter" && <VisitorCounter key={user.uid+today} date={today} userId={user.uid} clock={clock} groups={(rows.visitorGroups??[]).map(g=>({date:g.date,count:g.count,userId:g.userId}))} record={(count,id)=>run("recordVisitorGroup",{date:today,count},id)}/>}
+                {admin && adminPage === "createFacility" && (
+                  <Editor
+                    title="施設を新規登録"
+                    fields={infoFields()}
+                    onSave={async (p) => {
+                      const r = await run("createFacility", p);
+                      setAdminPage("facilities");
+                      return r;
+                    }}
+                  />
+                )}
+                {manager && !selected && (
+                  <FacilityPicker
+                    facilities={liveFacilities.map((f) => ({
+                      id: f.id,
+                      name: f.name,
+                      place: f.place,
+                    }))}
+                    open={(id) => navFacility("/facility/" + id)}
+                  />
+                )}
+                {manager && selected && (
+                  <Button onClick={() => navFacility("/")}>
+                    担当施設を選び直す
+                  </Button>
+                )}
+                {staff && (!staff || staffView === "queue") && (
+                  <label className="c-field p-facility-picker">
+                    担当施設
+                    <select
+                      value={selected?.id ?? ""}
+                      onChange={(e) => setScope(e.target.value)}
+                    >
+                      {liveFacilities.map((f) => (
+                        <option key={f.id} value={f.id}>
+                          {f.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+                {staff && staffView === "counter" && (
+                  <VisitorCounter
+                    key={user.uid + today}
+                    date={today}
+                    userId={user.uid}
+                    clock={clock}
+                    groups={(rows.visitorGroups ?? []).map((g) => ({
+                      date: g.date,
+                      count: g.count,
+                      userId: g.userId,
+                    }))}
+                    record={(count, id) =>
+                      run("recordVisitorGroup", { date: today, count }, id)
+                    }
+                  />
+                )}
                 {((staff && staffView === "scan") ||
                   (admin && adminPage === "scan")) && <Scanner run={run} />}
                 {selected &&
@@ -370,7 +532,13 @@ function LiveSession({ adapter, user }: { adapter: Adapter; user: User }) {
                       key={selected.id}
                       f={selected}
                       {...{ rows, run, today }}
-                      role={manager?"facility_manager":staff?"staff":profile.role}
+                      role={
+                        manager
+                          ? "facility_manager"
+                          : staff
+                            ? "staff"
+                            : profile.role
+                      }
                     />
                   )}
               </>
@@ -382,7 +550,7 @@ function LiveSession({ adapter, user }: { adapter: Adapter; user: User }) {
         <MobileNavigation
           items={[
             ["scan", "チケットスキャン", "スキャン"],
-            ["counter","来場者カウント","来場者カウント"],
+            ["counter", "来場者カウント", "来場者カウント"],
             ...(facilities.some((f) => f.mobileOrder)
               ? [["queue", "商品のお渡し", "受け渡し"]]
               : []),
@@ -395,7 +563,8 @@ function LiveSession({ adapter, user }: { adapter: Adapter; user: User }) {
   );
 }
 function Guest({
-  memberships,adapter,
+  memberships,
+  adapter,
   rows,
   today,
   clock,
@@ -403,7 +572,8 @@ function Guest({
   userName,
   userId,
 }: {
-  memberships:Membership[];adapter:Adapter;
+  memberships: Membership[];
+  adapter: Adapter;
   rows: Rows;
   today: string;
   clock: string;
@@ -413,33 +583,67 @@ function Guest({
 }) {
   const navigate = useNavigate(),
     location = useLocation();
-  const [detailOrder,setDetailOrder]=useState("");
+  const [detailOrder, setDetailOrder] = useState("");
   const [view, setView] = useState("メインページ"),
     [step, setStep] = useState(2),
     [fid, setFid] = useState(""),
     [sid, setSid] = useState(""),
-    [chosenSlot,setChosenSlot]=useState<Row>(),
+    [chosenSlot, setChosenSlot] = useState<Row>(),
     [qty, setQty] = useState<Record<string, number>>({}),
     [editing, setEditing] = useState("");
-  const [chosenGroup,chooseGroup]=useState("");
-  const groupId=memberships.some(m=>m.groupId===chosenGroup)?chosenGroup:"";
-  const [memberList,setMemberList]=useState<Membership[]>([]);
-  useEffect(()=>{if(!groupId)return;return adapter.groups.watchMembers(groupId,setMemberList,()=>setMemberList([]))},[adapter,groupId]);
-  const participants=groupId?memberList.filter(m=>m.groupId===groupId).map(m=>({id:m.userId,label:m.displayName})): [{id:userId,label:userName}];
+  const [chosenGroup, chooseGroup] = useState("");
+  const groupId = memberships.some((m) => m.groupId === chosenGroup)
+    ? chosenGroup
+    : "";
+  const [memberList, setMemberList] = useState<Membership[]>([]);
+  useEffect(() => {
+    if (!groupId) return;
+    return adapter.groups.watchMembers(groupId, setMemberList, () =>
+      setMemberList([]),
+    );
+  }, [adapter, groupId]);
+  const participants = groupId
+    ? memberList
+        .filter((m) => m.groupId === groupId)
+        .map((m) => ({ id: m.userId, label: m.displayName }))
+    : [{ id: userId, label: userName }];
   const facilities = rows.facilities ?? [],
     store = facilities.find((f) => f.id === fid),
-    slot = chosenSlot?.id===sid ? chosenSlot : rows.mobileOrderTimeSlots?.find((s) => s.id === sid && s.facilityId===fid);
+    slot =
+      chosenSlot?.id === sid
+        ? chosenSlot
+        : rows.mobileOrderTimeSlots?.find(
+            (s) => s.id === sid && s.facilityId === fid,
+          );
   const menu = (rows.menus ?? []).filter(
-    (m) => m.facilityId === fid && onSale(m,slot?.start ?? ""),
+    (m) => m.facilityId === fid && onSale(m, slot?.start ?? ""),
   );
-  const [productOpen,setProductOpen]=useState(false);
-  const previous=editing?(rows.mobileOrders??[]).find(o=>o.id===editing)?.items??[]:[];
-  const products=menuOptions(menu as Menu[]).map(m=>{const old=previous.find(i=>optionKey(i.menuId,i.drinkId)===m.id);return old?{...m,price:old.unitPrice}:m});
-  const items=products.filter(m=>qty[m.id]>0).map(m=>({menuId:m.productId??m.id,drinkId:m.drinkId??null,name:m.name,productName:m.productName,drinkName:m.drinkName,unitPrice:m.price,quantity:qty[m.id],subtotal:m.price*qty[m.id]}));
+  const [productOpen, setProductOpen] = useState(false);
+  const previous = editing
+    ? ((rows.mobileOrders ?? []).find((o) => o.id === editing)?.items ?? [])
+    : [];
+  const products = menuOptions(menu as Menu[]).map((m) => {
+    const old = previous.find((i) => optionKey(i.menuId, i.drinkId) === m.id);
+    return old ? { ...m, price: old.unitPrice } : m;
+  });
+  const items = products
+    .filter((m) => qty[m.id] > 0)
+    .map((m) => ({
+      menuId: m.productId ?? m.id,
+      drinkId: m.drinkId ?? null,
+      name: m.name,
+      productName: m.productName,
+      drinkName: m.drinkName,
+      unitPrice: m.price,
+      quantity: qty[m.id],
+      subtotal: m.price * qty[m.id],
+    }));
   const action = (name: EntryAction, p: Record<string, unknown>) =>
     run(name, p).catch(() => {});
   const fresh = () => {
-    setProductOpen(false);setSelectionError("");setChosenSlot(undefined);
+    setProductOpen(false);
+    setSelectionError("");
+    setChosenSlot(undefined);
     setStep(2);
     setFid("");
     setSid("");
@@ -457,43 +661,78 @@ function Guest({
     !ticket
       ? needTicket
       : (rows.lotteryApplications ?? []).some(
-            (a) => a.facilityId === f.id && a.userId === ticket.id && a.date === today,
+            (a) =>
+              a.facilityId === f.id &&
+              a.userId === ticket.id &&
+              a.date === today,
           )
         ? "このメンバーは応募済みです。"
         : !draws(f).some(openDraw)
           ? "受付中で空きのある抽選枠がありません。"
           : "";
-  const timed=view==="時間指定先着";
+  const timed = view === "時間指定先着";
   const passSlots = (f: Row) =>
     (rows.firstComeSlots ?? [])
       .filter(
         (s) =>
           s.facilityId === f.id &&
           s.date === today &&
-          !!s.timed===timed && s.start >= clock &&
+          !!s.timed === timed &&
+          s.start >= clock &&
           s.issued < s.capacity &&
           s.enabled !== false,
       )
       .sort((a, b) => a.start.localeCompare(b.start));
   function ticketRestriction(ticket: Row) {
-    const blocked=(rows.firstComeTickets??[]).filter(t=>t.userId===ticket.id && t.date===today && Boolean(t.timed)===timed && !t.usedAt && !t.canceledAt);
-    const next=Math.max(0,...blocked.map(t=>Math.max(t.createdAt+7200000,t.status==="issued"?Date.parse(today+"T"+t.end+":00+09:00"):0)));
-    if(next<=Date.now()) return "";
-    const active=blocked.some(t=>t.status==="issued" && t.end>clock);
-    const display=new Date(Math.ceil(next/60000)*60000+9*3600000).toISOString().slice(11,16);
-    return "次の取得は "+display+" から可能です。"+(active?" 有効なチケットを保有中です。利用またはキャンセルするとすぐに取得できます。":"");
+    const blocked = (rows.firstComeTickets ?? []).filter(
+      (t) =>
+        t.userId === ticket.id &&
+        t.date === today &&
+        Boolean(t.timed) === timed &&
+        !t.usedAt &&
+        !t.canceledAt,
+    );
+    const next = Math.max(
+      0,
+      ...blocked.map((t) =>
+        Math.max(
+          t.createdAt + 7200000,
+          t.status === "issued"
+            ? Date.parse(today + "T" + t.end + ":00+09:00")
+            : 0,
+        ),
+      ),
+    );
+    if (next <= Date.now()) return "";
+    const active = blocked.some((t) => t.status === "issued" && t.end > clock);
+    const display = new Date(Math.ceil(next / 60000) * 60000 + 9 * 3600000)
+      .toISOString()
+      .slice(11, 16);
+    return (
+      "次の取得は " +
+      display +
+      " から可能です。" +
+      (active
+        ? " 有効なチケットを保有中です。利用またはキャンセルするとすぐに取得できます。"
+        : "")
+    );
   }
-  const choices=participants.map(t=>({...t,restriction:view==="抽選"?"":ticketRestriction(t)}));
+  const choices = participants.map((t) => ({
+    ...t,
+    restriction: view === "抽選" ? "" : ticketRestriction(t),
+  }));
   function passReason(f: Row, ticket: Row) {
     if (!ticket) return needTicket;
-    const restriction=ticketRestriction(ticket);
-    if(restriction) return restriction;
-    if (clock < (timed?f.timedConfig?.start:f.issueStart) || !(clock < (timed?f.timedConfig?.end:f.issueEnd)))
+    const restriction = ticketRestriction(ticket);
+    if (restriction) return restriction;
+    if (
+      clock < (timed ? f.timedConfig?.start : f.issueStart) ||
+      !(clock < (timed ? f.timedConfig?.end : f.issueEnd))
+    )
       return "発券受付時間外です。";
     return passSlots(f).length ? "" : "取得できる空き枠がありません。";
   }
   function storeReason(f: Row) {
-
     if (
       !(rows.menus ?? []).some(
         (m) => m.facilityId === f.id && m.active !== false,
@@ -513,86 +752,200 @@ function Guest({
       ? ""
       : "受付枠が満枠です。";
   }
-  const currentSlotOptions=()=>(rows.mobileOrderTimeSlots ?? [])
-                .filter(
-                  (s) =>
-                    s.facilityId === fid &&
-                    s.date === today &&
-                    s.withinHours !== false,
-                )
-                .map((s) => {
-                  const remaining = s.capacity - s.reserved;
-                  const status =
-                    s.end <= clock
-                      ? "受付終了"
-                      : !s.enabled
-                        ? "受付停止"
-                        : remaining <= 0
-                          ? "満枠"
-                          : "受付中";
-                  return {
-                    id: s.id,
-                    start: s.start,
-                    name: s.start + "〜" + s.end,
-                    desc: status === "受付中" && s.start <= clock ? "今すぐ" : status,
-                    disabled: status !== "受付中",
-                  };
-                });
-  const [offeredSlots,setOfferedSlots]=useState<ReturnType<typeof currentSlotOptions>>([]);
-  const [selectionError,setSelectionError]=useState("");
-  function nextOrderStep(){
-    if(step===2){
-      const reason=store?storeReason(store):"店舗を選択してください。";
-      if(reason){setSelectionError(reason);return;}
+  const currentSlotOptions = () =>
+    (rows.mobileOrderTimeSlots ?? [])
+      .filter(
+        (s) =>
+          s.facilityId === fid && s.date === today && s.withinHours !== false,
+      )
+      .map((s) => {
+        const remaining = s.capacity - s.reserved;
+        const status =
+          s.end <= clock
+            ? "受付終了"
+            : !s.enabled
+              ? "受付停止"
+              : remaining <= 0
+                ? "満枠"
+                : "受付中";
+        return {
+          id: s.id,
+          start: s.start,
+          name: s.start + "〜" + s.end,
+          desc: status === "受付中" && s.start <= clock ? "今すぐ" : status,
+          disabled: status !== "受付中",
+        };
+      });
+  const [offeredSlots, setOfferedSlots] = useState<
+    ReturnType<typeof currentSlotOptions>
+  >([]);
+  const [selectionError, setSelectionError] = useState("");
+  function nextOrderStep() {
+    if (step === 2) {
+      const reason = store ? storeReason(store) : "店舗を選択してください。";
+      if (reason) {
+        setSelectionError(reason);
+        return;
+      }
       setOfferedSlots(currentSlotOptions());
     }
-    if(step===3 && !currentSlotOptions().some(option=>option.id===sid && !option.disabled)){
-      setOfferedSlots(currentSlotOptions());setSid("");
-      setSelectionError("選択した利用枠の受付が終了したか、満枠になりました。選び直してください。");return;
+    if (
+      step === 3 &&
+      !currentSlotOptions().some(
+        (option) => option.id === sid && !option.disabled,
+      )
+    ) {
+      setOfferedSlots(currentSlotOptions());
+      setSid("");
+      setSelectionError(
+        "選択した利用枠の受付が終了したか、満枠になりました。選び直してください。",
+      );
+      return;
     }
-    if(step===3)setChosenSlot(rows.mobileOrderTimeSlots?.find(s=>s.id===sid && s.facilityId===fid));
-    setSelectionError("");setStep(step+1);
+    if (step === 3)
+      setChosenSlot(
+        rows.mobileOrderTimeSlots?.find(
+          (s) => s.id === sid && s.facilityId === fid,
+        ),
+      );
+    setSelectionError("");
+    setStep(step + 1);
   }
   const startEdit = (o: Row) => {
     setProductOpen(false);
-    setChosenSlot({id:o.slotId,start:o.start,end:o.end,date:o.date});
+    setChosenSlot({ id: o.slotId, start: o.start, end: o.end, date: o.date });
     setEditing(o.id);
     setFid(o.facilityId);
     setSid(o.slotId);
-    setQty(Object.fromEntries(o.items.map((i) => [optionKey(i.menuId,i.drinkId), i.quantity])));
+    setQty(
+      Object.fromEntries(
+        o.items.map((i) => [optionKey(i.menuId, i.drinkId), i.quantity]),
+      ),
+    );
     setStep(4);
     setView("モバイルオーダー");
   };
-  const facilityName=(id:string)=>facilities.find(f=>f.id===id)?.name??"施設";
-  const plans:Plan[]=(rows.lotteryTickets??[]).filter(t=>t.status!=="canceled").map(t=>{
-    const slot=(rows.lotterySlots??[]).find(s=>s.id===t.slotId && s.facilityId===t.facilityId),expired=t.date<today;
-    return {facilityId:t.facilityId,id:t.id,owner:t.ownerName??(t.userId===userId?userName:t.userId),groupId:t.groupId,code:t.id,kind:"抽選チケット",facility:facilityName(t.facilityId),date:t.date,time:slot?.session??"",detail:slot?.title,state:t.status==="used"?"使用済み":expired?"期限切れ":"当選",ended:t.status!=="issued"||expired};
-  });
-  for(const t of rows.firstComeTickets??[]){
-    if(t.status==="canceled") continue;
-    const expired=t.status==="issued"&&(t.date<today||(t.date===today&&t.end<=clock));
-    plans.push({facilityId:t.facilityId,id:t.id,owner:t.ownerName??(t.userId===userId?userName:t.userId),groupId:t.groupId,code:t.id,kind:t.timed?"時間指定先着チケット":"先着順チケット",facility:facilityName(t.facilityId),date:t.date,time:t.start+"〜"+t.end,state:states[expired?"expired":t.status],ended:t.status!=="issued"||expired});
+  const facilityName = (id: string) =>
+    facilities.find((f) => f.id === id)?.name ?? "施設";
+  const plans: Plan[] = (rows.lotteryTickets ?? [])
+    .filter((t) => t.status !== "canceled")
+    .map((t) => {
+      const slot = (rows.lotterySlots ?? []).find(
+          (s) => s.id === t.slotId && s.facilityId === t.facilityId,
+        ),
+        expired = t.date < today;
+      return {
+        facilityId: t.facilityId,
+        id: t.id,
+        owner: t.ownerName ?? (t.userId === userId ? userName : t.userId),
+        groupId: t.groupId,
+        code: t.id,
+        kind: "抽選チケット",
+        facility: facilityName(t.facilityId),
+        date: t.date,
+        time: slot?.session ?? "",
+        detail: slot?.title,
+        state: t.status === "used" ? "使用済み" : expired ? "期限切れ" : "当選",
+        ended: t.status !== "issued" || expired,
+      };
+    });
+  for (const t of rows.firstComeTickets ?? []) {
+    if (t.status === "canceled") continue;
+    const expired =
+      t.status === "issued" &&
+      (t.date < today || (t.date === today && t.end <= clock));
+    plans.push({
+      facilityId: t.facilityId,
+      id: t.id,
+      owner: t.ownerName ?? (t.userId === userId ? userName : t.userId),
+      groupId: t.groupId,
+      code: t.id,
+      kind: t.timed ? "時間指定先着チケット" : "先着順チケット",
+      facility: facilityName(t.facilityId),
+      date: t.date,
+      time: t.start + "〜" + t.end,
+      state: states[expired ? "expired" : t.status],
+      ended: t.status !== "issued" || expired,
+    });
   }
-  for(const o of rows.mobileOrders??[])plans.push({facilityId:o.facilityId,id:o.id,kind:"モバイルオーダー",facility:facilityName(o.facilityId),date:o.date,time:o.start+"〜"+o.end,state:states[o.status],ended:["completed","canceled"].includes(o.status)});
+  for (const o of rows.mobileOrders ?? [])
+    plans.push({
+      facilityId: o.facilityId,
+      id: o.id,
+      kind: "モバイルオーダー",
+      facility: facilityName(o.facilityId),
+      date: o.date,
+      time: o.start + "〜" + o.end,
+      state: states[o.status],
+      ended: ["completed", "canceled"].includes(o.status),
+    });
   return (
     <>
-      {view!=="メインページ" && <Button onClick={()=>setView("メインページ")}>メインページへ</Button>}
+      {view !== "メインページ" && (
+        <Button onClick={() => setView("メインページ")}>メインページへ</Button>
+      )}
       <h1>{view}</h1>
-      {view==="メインページ" && <AccountGroups api={adapter.groups} uid={userId} name={userName} groups={memberships}/>}
-      {["抽選","先着順","時間指定先着"].includes(view) && <label>申込対象<select value={groupId} onChange={e=>chooseGroup(e.target.value)}><option value="">個人で取得</option>{memberships.map(g=><option key={g.groupId} value={g.groupId}>{g.groupName}</option>)}</select></label>}
-      {view==="メインページ" && <GuestPlans openOrder={id=>{setDetailOrder(id);setView("注文詳細")}} options={[
-        ["抽選","抽選チケット","lottery"],["先着順","先着順チケット","firstCome"],["時間指定先着","時間指定先着チケット","timed"],["モバイルオーダー","モバイルオーダー","mobileOrder"]
-      ].filter(([, ,service])=>facilities.some(f=>f[service]))} selectPage={id=>{if(id==="モバイルオーダー")fresh();setView(id==="history"?"注文履歴":id)}} plans={plans} cancel={items=>run("cancelPlanTickets",{tickets:items.map(p=>({id:p.id,lottery:p.kind==="抽選チケット"}))})}/>}
-      {["抽選", "先着順","時間指定先着"].includes(view) && (
+      {view === "メインページ" && (
+        <AccountGroups
+          api={adapter.groups}
+          uid={userId}
+          name={userName}
+          groups={memberships}
+        />
+      )}
+      {["抽選", "先着順", "時間指定先着"].includes(view) && (
+        <label>
+          申込対象
+          <select value={groupId} onChange={(e) => chooseGroup(e.target.value)}>
+            <option value="">個人で取得</option>
+            {memberships.map((g) => (
+              <option key={g.groupId} value={g.groupId}>
+                {g.groupName}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {view === "メインページ" && (
+        <GuestPlans
+          openOrder={(id) => {
+            setDetailOrder(id);
+            setView("注文詳細");
+          }}
+          options={[
+            ["抽選", "抽選チケット", "lottery"],
+            ["先着順", "先着順チケット", "firstCome"],
+            ["時間指定先着", "時間指定先着チケット", "timed"],
+            ["モバイルオーダー", "モバイルオーダー", "mobileOrder"],
+          ].filter(([, , service]) => facilities.some((f) => f[service]))}
+          selectPage={(id) => {
+            if (id === "モバイルオーダー") fresh();
+            setView(id === "history" ? "注文履歴" : id);
+          }}
+          plans={plans}
+          cancel={(items) =>
+            run("cancelPlanTickets", {
+              tickets: items.map((p) => ({
+                id: p.id,
+                lottery: p.kind === "抽選チケット",
+              })),
+            })
+          }
+        />
+      )}
+      {["抽選", "先着順", "時間指定先着"].includes(view) && (
         <TicketFlow
-          key={view+groupId}
-          lottery={view === "抽選"} timed={timed}
+          key={view + groupId}
+          lottery={view === "抽選"}
+          timed={timed}
           day={today}
           tickets={choices}
           facilitiesFor={(tid) => {
             const chosen = participants.find((t) => t.id === tid);
             return facilities
-              .filter((f) => (view === "抽選" ? f.lottery : timed?f.timed:f.firstCome))
+              .filter((f) =>
+                view === "抽選" ? f.lottery : timed ? f.timed : f.firstCome,
+              )
               .map((f) => {
                 const options = passSlots(f);
                 return {
@@ -621,25 +974,46 @@ function Guest({
                 };
               });
           }}
-          submitPasses={async(ids,fid,slot)=>{
-            const result=await run(timed?"issueTimedGroup":"issueFirstComeGroup",{memberIds:ids,groupId:groupId||null,facilityId:fid,expectedSlotId:slot.id,expectedTime:slot.time});
+          submitPasses={async (ids, fid, slot) => {
+            const result = await run(
+              timed ? "issueTimedGroup" : "issueFirstComeGroup",
+              {
+                memberIds: ids,
+                groupId: groupId || null,
+                facilityId: fid,
+                expectedSlotId: slot.id,
+                expectedTime: slot.time,
+              },
+            );
             return result.ids as string[];
           }}
-          submitLottery={async(ids,fid,slot)=>{
-            const r=await run("lottery",{memberIds:ids,groupId:groupId||null,facilityId:fid,slotId:slot.id,expectedSession:slot.time});
-            return (r.ticketIds as (string|null)[]).map(code=>({
-              message:r.won?"当選しました。":"落選しました。この施設には再応募できません。",
-              code:code??undefined,
+          submitLottery={async (ids, fid, slot) => {
+            const r = await run("lottery", {
+              memberIds: ids,
+              groupId: groupId || null,
+              facilityId: fid,
+              slotId: slot.id,
+              expectedSession: slot.time,
+            });
+            return (r.ticketIds as (string | null)[]).map((code) => ({
+              message: r.won
+                ? "当選しました。"
+                : "落選しました。この施設には再応募できません。",
+              code: code ?? undefined,
             }));
           }}
         />
       )}
       {view === "モバイルオーダー" && (
         <>
-          {(step===2 || step===3)&&<PullToRefresh onRefresh={()=>setOfferedSlots(currentSlotOptions())}/>}
-          {selectionError&&<p role="alert">{selectionError}</p>}
-          <p>ステップ {step-1} / 6</p>
-          <progress max="6" value={step-1} />
+          {(step === 2 || step === 3) && (
+            <PullToRefresh
+              onRefresh={() => setOfferedSlots(currentSlotOptions())}
+            />
+          )}
+          {selectionError && <p role="alert">{selectionError}</p>}
+          <p>ステップ {step - 1} / 6</p>
+          <progress max="6" value={step - 1} />
           <h2>
             {
               [
@@ -657,7 +1031,7 @@ function Guest({
           {step === 2 && (
             <FacilityGroups
               facilities={facilities.filter((f) => f.mobileOrder)}
-              reason={f=>f.id===fid?"":storeReason(f)}
+              reason={(f) => (f.id === fid ? "" : storeReason(f))}
             >
               {(f, reason) => (
                 <label key={f.id} className="c-list-item">
@@ -683,11 +1057,22 @@ function Guest({
             <HourlySlotChoices
               openFirst
               value={sid}
-              onChange={id=>{setSid(id);setChosenSlot(undefined);setSelectionError("")}}
+              onChange={(id) => {
+                setSid(id);
+                setChosenSlot(undefined);
+                setSelectionError("");
+              }}
               items={offeredSlots}
             />
           )}
-          {step===4 && <ProductMenu menu={products} counts={qty} onChange={(key,n)=>setQty(q=>({...q,[key]:n}))} onDetail={setProductOpen}/>}
+          {step === 4 && (
+            <ProductMenu
+              menu={products}
+              counts={qty}
+              onChange={(key, n) => setQty((q) => ({ ...q, [key]: n }))}
+              onDetail={setProductOpen}
+            />
+          )}
           {step === 6 && (
             <p>
               {store?.name}　{store?.place}
@@ -695,17 +1080,22 @@ function Guest({
               利用時間　{slot?.start}〜{slot?.end}
             </p>
           )}
-          {step===6 && <h3>注文内容</h3>}
+          {step === 6 && <h3>注文内容</h3>}
           {[5, 6].includes(step) && <CartRows items={items} />}
           {!productOpen && step > 2 && (!editing || step > 4) && (
-            <Button onClick={() => setStep(step===6?4:step-1)}>
-              {step===6?"注文を修正":step === 5 ? "メニューを修正する" : "戻る"}
+            <Button onClick={() => setStep(step === 6 ? 4 : step - 1)}>
+              {step === 6
+                ? "注文を修正"
+                : step === 5
+                  ? "メニューを修正する"
+                  : "戻る"}
             </Button>
           )}
           {!productOpen && step < 6 && (
             <Button
               disabled={
-                (step === 2 && !fid) || (step===3 && !sid) ||
+                (step === 2 && !fid) ||
+                (step === 3 && !sid) ||
                 (step === 4 && !items.length)
               }
               onClick={nextOrderStep}
@@ -717,7 +1107,8 @@ function Guest({
             <Button
               onClick={() =>
                 run(editing ? "editOrder" : "reserveOrder", {
-                  id: editing, facilityId: fid,
+                  id: editing,
+                  facilityId: fid,
                   slotId: sid,
                   items: items.map(({ menuId, drinkId, quantity }) => ({
                     drinkId,
@@ -725,7 +1116,7 @@ function Guest({
                     quantity,
                   })),
                 })
-                  .then(result => {
+                  .then((result) => {
                     setStep(7);
                     setDetailOrder(editing || String(result.id));
                     setView("注文詳細");
@@ -738,8 +1129,9 @@ function Guest({
           )}
         </>
       )}
-      {(view === "注文履歴" || view==="注文詳細") &&
-        (rows.mobileOrders ?? []).filter(o=>view==="注文履歴" || o.id===detailOrder)
+      {(view === "注文履歴" || view === "注文詳細") &&
+        (rows.mobileOrders ?? [])
+          .filter((o) => view === "注文履歴" || o.id === detailOrder)
           .slice()
           .sort((a, b) => b.createdAt - a.createdAt)
           .map((o) => (
@@ -760,31 +1152,45 @@ function Guest({
                   <Button onClick={() => action("cancelOrder", { id: o.id })}>
                     キャンセル
                   </Button>
-                  <p>{arrivalRestriction(o.date,o.start,today,clock)}</p>
-                  <Button disabled={!!arrivalRestriction(o.date,o.start,today,clock)} onClick={() => action("arriveOrder", { id: o.id })}>
+                  <p>{arrivalRestriction(o.date, o.start, today, clock)}</p>
+                  <Button
+                    disabled={
+                      !!arrivalRestriction(o.date, o.start, today, clock)
+                    }
+                    onClick={() => action("arriveOrder", { id: o.id })}
+                  >
                     店舗に到着しました
                   </Button>
                 </>
               )}
               {o.status === "arrived" && (
-                <><CookingIndicator/><strong>
-                  あなたの前に{" "}
-                  {
-                    (rows.queuePositions ?? []).filter(
-                      (q) =>
-                        q.facilityId === o.facilityId &&
-                        q.sequence < o.queueSequence,
-                    ).length
-                  }{" "}
-                  組が待っています
-                </strong></>
+                <>
+                  <CookingIndicator />
+                  <strong>
+                    あなたの前に{" "}
+                    {
+                      (rows.queuePositions ?? []).filter(
+                        (q) =>
+                          q.facilityId === o.facilityId &&
+                          q.sequence < o.queueSequence,
+                      ).length
+                    }{" "}
+                    組が待っています
+                  </strong>
+                </>
               )}
               {o.status === "ready" && (
-                <p role="status">
-                  商品の準備ができました！
-                  <br />
-                  店舗の受け取りカウンターへお越しください
-                </p>
+                <>
+                  <img
+                    src="src/assets/mobileOrder/fastfood-box-animation.svg"
+                    alt=""
+                  />
+                  <p role="status">
+                    商品の準備ができました！
+                    <br />
+                    店舗の受け取りカウンターへお越しください
+                  </p>
+                </>
               )}
             </section>
           ))}
@@ -864,7 +1270,15 @@ function Editor({
   );
 }
 const infoFields = (r: Row = {}): Field[] => [
-  {key:"kind",name:"施設種別",value:kindOf(r),options:Object.entries(kindLabels).map(([value,label])=>({value,label:String(label)}))},
+  {
+    key: "kind",
+    name: "施設種別",
+    value: kindOf(r),
+    options: Object.entries(kindLabels).map(([value, label]) => ({
+      value,
+      label: String(label),
+    })),
+  },
   { key: "name", name: "施設名", value: r.name },
   { key: "description", name: "説明", value: r.description },
   { key: "place", name: "場所", value: r.place },
@@ -872,8 +1286,12 @@ const infoFields = (r: Row = {}): Field[] => [
   { key: "close", name: "運営終了", type: "time", value: r.close ?? "18:00" },
 ];
 function Administration({ rows, run }: { rows: Rows; run: Run }) {
-  const facilities = rows.facilities ?? [], users = rows.users ?? [];
-  return (<><h1>運営ダッシュボード</h1><p>登録施設　{facilities.length}件</p>
+  const facilities = rows.facilities ?? [],
+    users = rows.users ?? [];
+  return (
+    <>
+      <h1>運営ダッシュボード</h1>
+      <p>登録施設　{facilities.length}件</p>
       <h2>運営施設・権限管理</h2>
       {users.map((u) => (
         <details key={u.id}>
@@ -892,7 +1310,12 @@ function Administration({ rows, run }: { rows: Rows; run: Run }) {
                   label,
                 })),
               },
-              {key:"facilityManager",name:"キャストに担当施設の管理を許可",type:"checkbox",value:u.facilityManager===true},
+              {
+                key: "facilityManager",
+                name: "キャストに担当施設の管理を許可",
+                type: "checkbox",
+                value: u.facilityManager === true,
+              },
             ]}
             onSave={(p) => run("setRole", { ...p, userId: u.id })}
           />
@@ -1029,17 +1452,40 @@ function Management({
             fields={infoFields(f)}
             onSave={(p) => act("editFacility", p)}
           />
-          {role==="admin" && <Editor title="施設担当を付与・解除" fields={[
-            {key:"userId",name:"担当者",options:(rows.users??[]).filter(u=>u.role==="cast").map(u=>({value:u.id,label:u.displayName??u.name}))},
-            {key:"enabled",name:"この施設を担当する",type:"checkbox"}
-          ]} onSave={p=>act("assign",p)}/>}
+          {role === "admin" && (
+            <Editor
+              title="施設担当を付与・解除"
+              fields={[
+                {
+                  key: "userId",
+                  name: "担当者",
+                  options: (rows.users ?? [])
+                    .filter((u) => u.role === "cast")
+                    .map((u) => ({
+                      value: u.id,
+                      label: u.displayName ?? u.name,
+                    })),
+                },
+                {
+                  key: "enabled",
+                  name: "この施設を担当する",
+                  type: "checkbox",
+                },
+              ]}
+              onSave={(p) => act("assign", p)}
+            />
+          )}
           <Editor
             title="取り扱いサービス設定"
             fields={Object.entries({
               lottery: "抽選チケット",
               firstCome: "先着順チケット",
-              ...(kindOf(f)==="shop"?{timed:"時間指定先着チケット"}:{}),
-              ...(kindOf(f)==="restaurant"?{mobileOrder:"モバイルオーダー"}:{}),
+              ...(kindOf(f) === "shop"
+                ? { timed: "時間指定先着チケット" }
+                : {}),
+              ...(kindOf(f) === "restaurant"
+                ? { mobileOrder: "モバイルオーダー" }
+                : {}),
             }).map(([key, name]) => ({
               key,
               name,
@@ -1097,7 +1543,24 @@ function Management({
                 }
               />
             ))}
-          {f.timed && <TimedSettings key={f.id} config={f.timedConfig??timedDefaults} date={today} save={(c,date)=>act("setTimedHours",{date,start:c.slotStart,end:c.slotEnd,issueStart:c.start,issueEnd:c.end,interval:c.interval,capacity:c.capacity})}/>}
+          {f.timed && (
+            <TimedSettings
+              key={f.id}
+              config={f.timedConfig ?? timedDefaults}
+              date={today}
+              save={(c, date) =>
+                act("setTimedHours", {
+                  date,
+                  start: c.slotStart,
+                  end: c.slotEnd,
+                  issueStart: c.start,
+                  issueEnd: c.end,
+                  interval: c.interval,
+                  capacity: c.capacity,
+                })
+              }
+            />
+          )}
           {f.firstCome && (
             <Editor
               title="先着順の発券設定"
@@ -1172,9 +1635,16 @@ function Management({
                     onSave={(p) => act("setMobileSlot", { ...p, slotId: s.id })}
                   />
                 ))}
-              <MenuManager key={f.id} items={(rows.menus??[]).filter(i=>i.facilityId===f.id && i.active!==false) as Menu[]}
-                save={item=>act("setMenu",{...item,menuId:item.id})}
-                remove={item=>act("deleteMenu",{menuId:item.id})} />
+              <MenuManager
+                key={f.id}
+                items={
+                  (rows.menus ?? []).filter(
+                    (i) => i.facilityId === f.id && i.active !== false,
+                  ) as Menu[]
+                }
+                save={(item) => act("setMenu", { ...item, menuId: item.id })}
+                remove={(item) => act("deleteMenu", { menuId: item.id })}
+              />
             </>
           )}
         </>
