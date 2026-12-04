@@ -19,7 +19,33 @@ firebase login
 firebase deploy --only firestore:rules,firestore:indexes,functions:operate --project YOUR_PROJECT_ID
 ```
 
-対象ファイルは backend/firestore.rules、backend/firestore.indexes.json、backend/functions/index.mjs です。グループ参加・脱退、チケットのキャンセル、施設での利用認証は Firestore Rules で検証します。抽選・先着順の発券とモバイルオーダーの注文確定・内容変更は operate が処理します。
+Functions はデプロイ直前に TypeScript をコンパイルします。手元で確認する場合は backend/functions で yarn build を実行してください。
+
+対象ファイルは backend/firestore.rules、backend/firestore.indexes.json、backend/functions/index.ts です。グループ参加・脱退、チケットのキャンセル、施設での利用認証は Firestore Rules で検証します。抽選・先着順・時間指定先着の発券、複数明細・セットを含む注文の確定・内容変更は operate が処理します。単品1種類の予約と、単一明細から単品1種類への変更はブラウザのトランザクションで処理します。Rules が価格、数量、合計、更新対象と枠数を照合します。
+
+### 施設単位の保存先と既存プロジェクトの切り替え
+
+| 用途 | ドキュメントのパス |
+| --- | --- |
+| メニュー | `facilities/{facilityId}/menus/{menuId}` |
+| 抽選・先着（通常／時間指定）・注文の枠 | `facilities/{facilityId}/{lotterySlots・firstComeSlots・mobileOrderTimeSlots}/{slotId}` |
+| 店舗の待ち行列と通番 | `facilities/{facilityId}/queuePositions/{orderId}`、`facilities/{facilityId}/queueCounters/{facilityId}` |
+| 発券済みの正本 | `lotteryTickets/{ticketId}`、`firstComeTickets/{ticketId}` |
+| 発券済みの施設控え | `facilities/{facilityId}/lotteryTickets/{ticketId}`、`facilities/{facilityId}/firstComeTickets/{ticketId}` |
+
+来場者のQRとグループ共有には正本を、施設の取得者一覧には控えを使用します。両方のIDと保存内容を揃え、利用・キャンセル時は両方を同じコミットで更新します。時間指定先着は firstComeTickets の timed フィールドで区別します。モバイル注文と抽選応募履歴は引き続きトップレベルに保存します。
+
+既存環境では受付・発券・スタッフ操作・管理画面の更新を停止し、旧クライアントと旧Functionsから書き込みがない状態で移行します。管理用のGoogle認証情報を設定した端末で backend/functions に移動し、次を実行します。
+
+```sh
+yarn install --immutable
+yarn build
+export GCLOUD_PROJECT=実際のプロジェクトID
+node lib/migrate-facilities.js
+node lib/migrate-facilities.js --apply
+```
+
+1回目は対象件数の確認、2回目はコピーです。既存のコピー先は上書きしません。件数を確認してからRules・インデックス・Functions・フロントを切り替え、旧画面を再読み込みして運営を再開してください。旧メニュー・枠は移行元として残り、新版は施設配下を参照します。
 
 ### アカウントと共有範囲
 
